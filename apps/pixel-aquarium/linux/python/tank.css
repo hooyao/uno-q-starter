@@ -22,4 +22,8 @@ button { color: white; background: #155957; cursor: pointer } button:hover { fil
 #aim { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 form { border-top: 1px solid #8eaaa4; padding-top: 1rem }
 label { font-weight: 700 } .controls { display: flex; gap: .65rem; margin: .4rem 0 } input { width: 6rem }
-#status { min-height: 1.5em; margin-top: 1rem; font-weight: 600 }
+#tuning fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+#tuning legend { font-weight: 700; font-size: 1.5rem; padding: 0; margin-bottom: .75rem }
+#tuning output { float: right; font-variant-numeric: tabular-nums }
+#tuning input { display: block; width: 100%; margin: 0 0 .5rem; padding: 0; accent-color: #155957 }
+#status, #tuning-status { min-height: 1.5em; margin-top: 1rem; font-weight: 600 }

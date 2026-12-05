@@ -10,4 +10,15 @@
 <p id="aim" aria-live="polite">Column 6 · Row 3</p></section>
 <form><label for="count">Fish count</label><div class="controls"><input id="count" type="number" min="0" max="15" value="6" required aria-describedby="range"><button>Set count</button></div><small id="range">Choose 0 to 15 fish.</small></form>
 <p id="status" role="status">Reading fish count…</p>
+<form id="tuning"><fieldset disabled><legend>Tank tuning</legend>
+<label for="maxSpeedTenths">Maximum fish speed</label><output for="maxSpeedTenths">5.0 cells/s</output>
+<input id="maxSpeedTenths" type="range" min="0" max="80" value="50">
+<label for="fishBrightness">Fish brightness</label><output for="fishBrightness">2</output>
+<input id="fishBrightness" type="range" min="0" max="7" value="2">
+<label for="foodBrightness">Food brightness</label><output for="foodBrightness">6</output>
+<input id="foodBrightness" type="range" min="0" max="7" value="6">
+<label for="blinkHz">Blink rate</label><output for="blinkHz">4 Hz</output>
+<input id="blinkHz" type="range" min="1" max="8" value="4">
+<button>Apply</button></fieldset></form>
+<p id="tuning-status" role="status">Reading tank settings…</p>
 </main></html>

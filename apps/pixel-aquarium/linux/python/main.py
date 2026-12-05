@@ -7,8 +7,16 @@ from threading import Lock
 ROOT = Path(__file__).resolve().parent
 ASSETS = {'/': ('index.html', 'text/html'), '/tank.css': ('tank.css', 'text/css'),
           '/tank.js': ('tank.js', 'application/javascript')}
-COMMANDS = {'/api/feed': ('aquarium_feed', {'col': 12, 'row': 7}),
-            '/api/count': ('aquarium_set_count', {'count': 15})}
+TUNING = {'maxSpeedTenths': (0, 80), 'fishBrightness': (0, 7),
+          'foodBrightness': (0, 7), 'blinkHz': (1, 8)}
+COMMANDS = {'/api/feed': ('aquarium_feed', {'col': (0, 12), 'row': (0, 7)}),
+            '/api/count': ('aquarium_set_count', {'count': (0, 15)}),
+            '/api/tuning': ('aquarium_set_tuning', TUNING)}
+
+
+def valid_fields(obj, fields):
+    return (type(obj) is dict and obj.keys() == fields.keys() and
+            all(type(obj[k]) is int and lo <= obj[k] <= hi for k, (lo, hi) in fields.items()))
 
 
 def unique_object(pairs):
@@ -48,6 +56,13 @@ class Handler(BaseHTTPRequestHandler):
         if method == 'aquarium_count':
             if type(result) is int and 0 <= result <= 15:
                 return self.reply(200, {'count': result})
+        elif method == 'aquarium_tuning':
+            if isinstance(result, (list, tuple)) and len(result) == len(TUNING):
+                values = dict(zip(TUNING, result))
+                if valid_fields(values, TUNING):
+                    return self.reply(200, values)
+        elif method == 'aquarium_set_tuning' and result is False:
+            return self.fail(409, 'Board rejected the tuning settings.')
         elif result is True:
             return self.reply(200, {'ok': True})
         elif method == 'aquarium_feed' and result is False:
@@ -57,6 +72,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/api/count':
             return self.rpc('aquarium_count')
+        if self.path == '/api/tuning':
+            return self.rpc('aquarium_tuning')
         if self.path in ASSETS:
             name, mime = ASSETS[self.path]
             return self.reply(200, (ROOT / name).read_bytes(), mime)
@@ -78,8 +95,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(lengths[0])
             body = self.rfile.read(size)
             obj = json.loads(body.decode('utf-8'), object_pairs_hook=unique_object)
-            if (len(body) != size or type(obj) is not dict or obj.keys() != fields.keys() or
-                    any(type(obj[k]) is not int or not 0 <= obj[k] <= hi for k, hi in fields.items())):
+            if len(body) != size or not valid_fields(obj, fields):
                 raise ValueError
         except TimeoutError:
             return self.fail(408, 'Request body timed out.')

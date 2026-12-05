@@ -50,6 +50,37 @@ class AquariumHTTP(unittest.TestCase):
         self.assertEqual(self.request('GET', '/api/count'), (200, {'count': 0}))
         self.bridge.call.assert_called_with('aquarium_count', timeout=3)
 
+    def test_tuning_round_trip_contract(self):
+        for speed, fish, food, hz in [(0, 0, 0, 1), (80, 7, 7, 8), (37, 2, 6, 4)]:
+            with self.subTest(speed=speed):
+                values = {'blinkHz': hz, 'foodBrightness': food, 'fishBrightness': fish, 'maxSpeedTenths': speed}
+                self.bridge.call.return_value = True
+                self.assertEqual(self.request('POST', '/api/tuning', json.dumps(values)), (200, {'ok': True}))
+                self.bridge.call.assert_called_with('aquarium_set_tuning', speed, fish, food, hz, timeout=3)
+                self.bridge.call.return_value = [speed, fish, food, hz]
+                self.assertEqual(self.request('GET', '/api/tuning'), (200, values))
+                self.bridge.call.assert_called_with('aquarium_tuning', timeout=3)
+
+    def test_invalid_tuning_does_not_reach_board(self):
+        values = {'maxSpeedTenths': 50, 'fishBrightness': 2, 'foodBrightness': 6, 'blinkHz': 4}
+        invalid = [{}, {**values, 'extra': 0}]
+        for key, low, high in [('maxSpeedTenths', 0, 80), ('fishBrightness', 0, 7),
+                               ('foodBrightness', 0, 7), ('blinkHz', 1, 8)]:
+            invalid.extend({**values, key: bad} for bad in [low - 1, high + 1, True, 1.0, '1'])
+        for obj in invalid:
+            with self.subTest(obj=obj):
+                self.assertEqual(self.request('POST', '/api/tuning', json.dumps(obj))[0], 400)
+        self.bridge.call.assert_not_called()
+
+    def test_unconfirmed_tuning(self):
+        for result in [True, [], [50, 2, 6, 4, 0], [50, 2, 6, 0], [50, True, 6, 4], '5264']:
+            self.bridge.call.return_value = result
+            self.assertEqual(self.request('GET', '/api/tuning')[0], 502)
+        body = '{"maxSpeedTenths":50,"fishBrightness":2,"foodBrightness":6,"blinkHz":4}'
+        for result, status in [(False, 409), (1, 502), (None, 502)]:
+            self.bridge.call.return_value = result
+            self.assertEqual(self.request('POST', '/api/tuning', body)[0], status)
+
     def test_bad_input_never_calls_board(self):
         for body in ['{', '[]', '{}', '{"count":true}', '{"count":1.0}', '{"count":"6"}', '{"count":16}',
                      '{"count":-1}', '{"count":2,"count":3}', '{"count":2,"extra":4}']:
