@@ -145,12 +145,17 @@ void Tank::steer(int i, Fish& f) {
     float x = f.position.x + desired.x * 1.5f, y = f.position.y + desired.y * 1.5f;
     desired.x += fmaxf(0, 1 - x) - fmaxf(0, x - (Columns - 2));
     desired.y += fmaxf(0, 1 - y) - fmaxf(0, y - (Rows - 2));
-    if (chase) add(desired, bait, 4.0f / (0.35f + sqrtf(nearest)));
+    float cap = tuning_.maxSpeedTenths * TickMs / 10000.0f;
+    if (chase) {
+        constexpr float MaxApproachFractionPerTick = 0.12f;
+        float distance = sqrtf(nearest);
+        add(desired, bait, 4.0f / (0.35f + distance));
+        cap = fminf(cap, MaxApproachFractionPerTick * distance);
+    }
     float target = atan2f(desired.y, desired.x);
     f.heading = wrapped(f.heading + clamp(wrapped(target - f.heading) + f.turn, -0.24f, 0.24f));
     float cruise = chase ? 0.22f + fabsf(f.turn) : f.motion == Motion::Scatter ? 0.24f :
                    f.motion == Motion::Burst ? 0.17f : 0.068f;
-    float cap = tuning_.maxSpeedTenths * TickMs / 10000.0f;
     cruise = fminf(cap, cruise * tuning_.maxSpeedTenths / 50.0f);
     f.speed = fminf(cap, f.speed + (cruise - f.speed) * 0.18f);
 }
