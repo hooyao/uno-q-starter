@@ -26,7 +26,7 @@ static void countAndRaster() {
         Tank empty(1);
         empty.setCount(0);
         assert(empty.feed(bit % 13, bit / 13));
-        assert(!empty.feed(0, 0));
+        assert(!empty.feed(bit % 13, bit / 13));
         bool on = false, off = false;
         for (int tick = 0; tick < 12; ++tick) {
             uint32_t w[4];
@@ -114,14 +114,68 @@ static void foodChase() {
     Tank fed(456), control(456);
     fed.setCount(1); control.setCount(1);
     Cell p = pixel(fed.fish(0).position);
-    assert(fed.feed(p.col < 6 ? p.col + 4 : p.col - 4, p.row));
+    assert(fed.feed(p.col < 6 ? 12 : 0, p.row));
     for (int i = 0; i < 6; ++i) { fed.tick(); control.tick(); }
     assert(fed.fish(0).speed > control.fish(0).speed);
     for (int i = 0; i < 250 && fed.hasFood(); ++i) fed.tick();
     assert(!fed.hasFood() && fed.fish(0).motion == Motion::Scatter);
 }
 
+static void nearestPellet() {
+    Tank pair(456);
+    pair.setCount(1);
+    Tank single = pair;
+    Cell start = pixel(pair.fish(0).position);
+    int farCol = start.col < 6 ? 12 : 0;
+    int nearRow = start.row < 4 ? start.row + 3 : start.row - 3;
+    assert(pair.feed(farCol, start.row));
+    assert(pair.feed(start.col, nearRow) && single.feed(start.col, nearRow));
+    for (int t = 0; t < 250 && single.hasFood(); ++t) {
+        single.tick(); pair.tick();
+        assert(single.fish(0).position.x == pair.fish(0).position.x);
+        assert(single.fish(0).position.y == pair.fish(0).position.y);
+    }
+    assert(!single.hasFood() && pair.hasFood());
+    for (int t = 0; t < 250 && pair.hasFood(); ++t) pair.tick();
+    assert(!pair.hasFood());
+}
+
+static void simultaneousFood() {
+    Tank tank(91);
+    tank.setCount(3);
+    Cell meals[3];
+    for (int i = 0; i < 3; ++i) {
+        meals[i] = pixel(tank.fish(i).position);
+        assert(tank.feed(meals[i].col, meals[i].row));
+    }
+    int remaining = 0;
+    while (remaining < Rows * Columns && !tank.feed(remaining % Columns, remaining / Columns)) ++remaining;
+    assert(remaining < Rows * Columns);
+    assert(!tank.feed(Columns - 1, Rows - 1));
+    tank.tick();
+    assert(tank.hasFood());
+    for (int i = 0; i < 3; ++i) assert(tank.fish(i).motion != Motion::Scatter);
+    Tank display = tank;
+    display.setCount(0);
+    for (int t = 0; t < 10; ++t) {
+        uint32_t w[4];
+        display.frame(w);
+        for (Cell p : meals) assert(!lit(w, p.row * Columns + p.col));
+        assert(lit(w, remaining) == ((t + 1) % 10 < 5));
+        display.tick();
+    }
+    for (int t = 0; t < 250 && tank.hasFood(); ++t) tank.tick();
+    assert(!tank.hasFood());
+    int eaters = 0;
+    for (int i = 0; i < 3; ++i) {
+        Cell p = pixel(tank.fish(i).position);
+        eaters += p.row * Columns + p.col == remaining;
+        assert(tank.fish(i).motion == Motion::Scatter);
+    }
+    assert(eaters == 1);
+}
+
 int main() {
-    countAndRaster(); adversarialPaths(); foodChase(); denseTank();
+    countAndRaster(); adversarialPaths(); foodChase(); nearestPellet(); simultaneousFood(); denseTank();
     std::puts("Pixel Aquarium motion, feeding, count, and raster checks passed.");
 }

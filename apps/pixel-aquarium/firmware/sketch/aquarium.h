@@ -4,7 +4,7 @@
 
 namespace aquarium {
 
-constexpr int Columns = 13, Rows = 8, MaxFish = 15, TickMs = 50;
+constexpr int Columns = 13, Rows = 8, MaxFish = 15, MaxFood = 4, TickMs = 50;
 struct Point { float x, y; };
 struct Cell { int col, row; };
 Cell pixel(Point p);
@@ -27,7 +27,7 @@ public:
     int count() const { return count_; }
     const Fish& fish(int i) const { return fish_[i]; }
     bool feed(int col, int row);
-    bool hasFood() const { return food_.col >= 0; }
+    bool hasFood() const { return foodCount_ != 0; }
     void frame(uint32_t (&words)[4]) const;
     void tick();
 
@@ -38,8 +38,10 @@ private:
     void steer(int i, Fish& next);
     Fish fish_[MaxFish]{};
     int count_ = 0;
-    Cell food_{-1, 0};
-    uint32_t foodTick_ = 0, tick_ = 0, rng_;
+    struct Pellet { Cell cell; uint32_t dropped; };
+    Pellet food_[MaxFood]{};
+    int foodCount_ = 0;
+    uint32_t tick_ = 0, rng_;
 };
 
 } // namespace aquarium

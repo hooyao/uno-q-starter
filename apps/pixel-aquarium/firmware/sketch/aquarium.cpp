@@ -80,9 +80,11 @@ bool Tank::setCount(int n) {
 }
 
 bool Tank::feed(int col, int row) {
-    if (col < 0 || col >= Columns || row < 0 || row >= Rows || hasFood()) return false;
-    food_ = {col, row};
-    foodTick_ = tick_;
+    if (col < 0 || col >= Columns || row < 0 || row >= Rows || foodCount_ == MaxFood) return false;
+    for (int i = 0; i < foodCount_; ++i) {
+        if (food_[i].cell.col == col && food_[i].cell.row == row) return false;
+    }
+    food_[foodCount_++] = {{col, row}, tick_};
     return true;
 }
 
@@ -107,8 +109,15 @@ void Tank::steer(int i, Fish& f) {
             approaching = delta;
         }
     }
-    Point bait = between(f.position, {float(food_.col), float(food_.row)});
-    bool chase = hasFood() && dot(bait, bait) <= 25;
+    Point bait{};
+    float nearest = INFINITY;
+    for (int j = 0; j < foodCount_; ++j) {
+        Cell cell = food_[j].cell;
+        Point delta = between(f.position, {float(cell.col), float(cell.row)});
+        float distance2 = dot(delta, delta);
+        if (distance2 < nearest) { nearest = distance2; bait = delta; }
+    }
+    bool chase = hasFood();
     if (--f.ticksLeft <= 0) {
         switch (f.motion) {
             case Motion::Burst: case Motion::Scatter: enter(f, Motion::Coast); break;
@@ -131,10 +140,10 @@ void Tank::steer(int i, Fish& f) {
     float x = f.position.x + desired.x * 1.5f, y = f.position.y + desired.y * 1.5f;
     desired.x += fmaxf(0, 1 - x) - fmaxf(0, x - (Columns - 2));
     desired.y += fmaxf(0, 1 - y) - fmaxf(0, y - (Rows - 2));
-    if (chase) add(desired, bait, 4.0f / (0.35f + sqrtf(dot(bait, bait))));
+    if (chase) add(desired, bait, 4.0f / (0.35f + sqrtf(nearest)));
     float target = atan2f(desired.y, desired.x);
     f.heading = wrapped(f.heading + clamp(wrapped(target - f.heading) + f.turn, -0.24f, 0.24f));
-    float cruise = chase || f.motion == Motion::Scatter ? 0.24f :
+    float cruise = chase ? 0.22f + fabsf(f.turn) : f.motion == Motion::Scatter ? 0.24f :
                    f.motion == Motion::Burst ? 0.17f : 0.068f;
     f.speed += (cruise - f.speed) * 0.18f;
 }
@@ -167,21 +176,24 @@ void Tank::tick() {
         } else end[i] = p;
     }
     int eater = -1;
+    Point origin{};
     for (int i = 0; i < count_; ++i) {
         Fish& f = next[i];
         f.velocity = between(f.position, end[i]);
         f.position = end[i];
         fish_[i] = f;
         Cell p = pixel(f.position);
-        if (p.col == food_.col && p.row == food_.row) eater = i;
+        for (int j = 0; j < foodCount_; ++j) {
+            if (food_[j].cell.col != p.col || food_[j].cell.row != p.row) continue;
+            food_[j] = food_[--foodCount_];
+            if (!hasFood()) { eater = i; origin = {float(p.col), float(p.row)}; }
+            break;
+        }
     }
     if (eater >= 0) {
-        Point origin{float(food_.col), float(food_.row)};
-        food_.col = -1;
         for (int i = 0; i < count_; ++i) {
             Fish& f = fish_[i];
             Point away = between(origin, f.position);
-            if (dot(away, away) > 25) continue;
             enter(f, Motion::Scatter);
             f.scatterHeading = i == eater ? f.heading : atan2f(away.y, away.x);
         }
@@ -191,7 +203,9 @@ void Tank::tick() {
 void Tank::frame(uint32_t (&words)[4]) const {
     for (auto& word : words) word = 0;
     for (int i = 0; i < count_; ++i) light(words, pixel(fish_[i].position));
-    if (hasFood() && (tick_ - foodTick_) % 10 < 5) light(words, food_);
+    for (int i = 0; i < foodCount_; ++i) {
+        if ((tick_ - food_[i].dropped) % 10 < 5) light(words, food_[i].cell);
+    }
 }
 
 } // namespace aquarium
