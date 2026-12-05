@@ -93,14 +93,17 @@ async function buildSpeedFirmware(context, app, appFirmware, output) {
     const compiler = current ?? imageId(context, tag);
     if (!compiler) throw new Error('The firmware toolchain image was not loaded.');
     const fingerprint = createHash('sha256').update(JSON.stringify([root, app, compiler]));
-    for (const file of ['compile.sh', 'sync-build.py']) fingerprint.update(await readFile(join(tools, file)));
+    for (const file of ['compile.sh', 'sync-build.py', 'workspace_cache.py']) fingerprint.update(await readFile(join(tools, file)));
     const key = fingerprint.digest('hex').slice(0, 16);
+    const backup = join(root, '.cache', 'firmware', key);
+    await mkdir(backup, { recursive: true });
     await mkdir(join(root, output, 'firmware'));
     await dockerProcess(context, ['run', '--rm', '--platform', 'linux/amd64', '--network', 'none',
       '--mount', `type=volume,source=uno-q-fw-src-${key},target=/src`,
       '--mount', `type=volume,source=uno-q-fw-build-${key},target=/build-cache`,
       '--mount', bindMount(join(snapshot, 'src'), '/input', true), '--mount', bindMount(tools, '/tools', true),
-      '--mount', bindMount(join(output, 'firmware'), '/artifacts'), '--entrypoint', 'python3', compiler, '/tools/sync-build.py']);
+      '--mount', bindMount(backup, '/host-cache'),
+      '--mount', bindMount(join(output, 'firmware'), '/artifacts'), '--entrypoint', 'python3', compiler, '-B', '/tools/sync-build.py']);
   } finally {
     await rm(join(root, snapshot), { recursive: true, force: true });
   }

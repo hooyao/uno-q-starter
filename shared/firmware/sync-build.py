@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 
+from workspace_cache import restore, save
+
 INPUT = Path('/input')
 SRC = Path('/src')
 BUILD = Path('/build-cache/build')
@@ -79,11 +81,14 @@ def main():
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             sys.exit(f'Expected regular file: {SRC / LOCK}')
         fcntl.flock(fd, fcntl.LOCK_EX)
+        restore(SRC, BUILD, LOCK)
         synchronize()
         start = time.monotonic()
         result = subprocess.run(['sh', '/tools/compile.sh'], pass_fds=(fd,))
         print(f'Firmware compile: {time.monotonic() - start:.3f} seconds', flush=True)
-        if result.returncode != 0:
+        if result.returncode == 0:
+            save(SRC, BUILD, LOCK)
+        else:
             clear_build()
         return result.returncode
     finally:

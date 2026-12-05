@@ -1,5 +1,6 @@
 /.local/
 /.audit/
+/.cache/
 /.pi/mcp.json
 /.mcp.json
 /out/

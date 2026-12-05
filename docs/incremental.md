@@ -23,7 +23,9 @@ The source mount is `/app`. Launch the Python app from `/app/current`. Set `PYTH
 
 Speed mode keeps `/src/sketch` and `/build-cache/build` in named volumes on the local x86 Docker engine. They are not on the UNO Q. Run `docker volume ls --filter name=uno-q-fw-` to find the volumes. Use `docker volume inspect <volume>` to see the path inside the engine. Docker Desktop stores these volumes in its Linux backend.
 
-The builder syncs the filtered firmware inputs without rewriting unchanged files. Each workspace belongs to one app, checkout, and toolchain. Deleted inputs, profile changes, or a failed compile clear the build cache. Clean and incremental builds use the same compiler command and output checks.
+The builder uses the Linux volumes for compilation and saves a checked snapshot to `.cache/firmware/` in the checkout. Git ignores this directory. If the Docker volumes are missing, the builder restores the snapshot for the same checkout and toolchain. If the snapshot is missing or invalid, it builds from scratch.
+
+The builder syncs the filtered firmware inputs without rewriting unchanged files. Deleted inputs, profile changes, or a failed compile clear the build cache. Clean and incremental builds use the same compiler command and output checks.
 
 ## Firmware ownership
 

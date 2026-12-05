@@ -179,8 +179,11 @@ async function main(args) {
   if (target !== 'linux') {
     const records = await files(join(appDir, 'firmware'));
     if (!records.some(([path]) => path === 'sketch/sketch.ino')) throw new Error('Missing MCU sketch.');
-    const tools = await files(join(root, 'shared', 'firmware'));
-    const revision = fingerprint([...records, ...tools.map(([path, bytes]) => [`shared/firmware/${path}`, bytes])]);
+    const tools = await Promise.all(['Dockerfile', 'compile.sh'].map(async name => {
+      const path = `shared/firmware/${name}`;
+      return [path, await readFile(join(root, path))];
+    }));
+    const revision = fingerprint([...records, ...tools]);
     const receipt = `${app} ${revision}`;
     const installed = board.shell(`if [ -f ${firmwareReceipt} ]; then cat ${firmwareReceipt}; fi`, true);
     const status = !/^[a-z0-9]+(?:-[a-z0-9]+)* [a-f0-9]{64}$/.test(installed) ? 'unknown' : installed === receipt ? 'unchanged' : 'changed';
