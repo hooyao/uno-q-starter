@@ -1,6 +1,10 @@
 # Local board settings
 
-Create `.local/` at the repository root. Copy `board.example.json` and this README into it for local reference. Copy the template to `.local/board.json` only if that file does not exist.
+Trusted Pi, Claude Code, and Codex sessions check `.local/` once at startup. If the files are ready, they add only `Harness ready.` to the session. Missing files are initialized. Approve the project hook if the client asks. Hooks do not run on user messages.
+
+If startup hooks are unavailable, run `node shared/init-harness.mjs`. It creates a local copy of this README, `board.example.json`, and an editable `board.json` with placeholder values. Existing files are not replaced.
+
+Run `node shared/init-harness.mjs --check` for a read-only setup check. An initialized checkout does not have a board connection until you configure and probe a target.
 
 | Setting | Value |
 | --- | --- |

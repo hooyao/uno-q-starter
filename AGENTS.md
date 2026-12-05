@@ -2,6 +2,7 @@
 
 ## Start here
 
+- If startup reports `Harness setup needed.` or a command reports missing local files, use [init-harness](.agents/skills/init-harness/SKILL.md). Do not check setup on each user message.
 - Use [speed mode](.agents/skills/uno-q-speed/SKILL.md) for development and on-board user checks. Provide the Stop command before user checks.
 - Use [App Lab handoff](.agents/skills/uno-q-local/SKILL.md) before you report delivery. If the user selects an on-board build, use the [App Lab source workflow](.agents/skills/uno-q-app-lab/SKILL.md).
 - [Running Man](apps/running-man/README.md) is the default smoke app.

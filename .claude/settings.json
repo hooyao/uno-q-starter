@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/shared/init-harness.mjs", "--session"],
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
