@@ -13,7 +13,7 @@ RUN curl -fsSL --retry 3 https://downloads.arduino.cc/arduino-cli/arduino-cli_1.
 FROM toolchain AS compile
 COPY . /src
 RUN --network=none set -eu; \
-    arduino-cli compile --fqbn arduino:zephyr:unoq --build-path /build /src/sketch; \
+    arduino-cli compile --jobs 0 --fqbn arduino:zephyr:unoq --build-path /build /src/sketch; \
     variant=arduino_uno_q_stm32u585xx; \
     core=/root/.arduino15/packages/arduino/hardware/zephyr/1.1.0; \
     mkdir /artifacts; \
