@@ -2,10 +2,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLinuxBuildInputs } from './runtime.mjs';
-import { lockSpeed, speedState } from './speed-board.mjs';
+import { lockSpeed, requireIdle, speedState } from './speed-board.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const linux = ['image.tar'];
@@ -14,6 +14,7 @@ const full = [...linux, ...firmware];
 const variants = [full, linux, firmware];
 const deviceModel = `tr -d '\\000' </proc/device-tree/model`;
 export const requireBoard = `test "$(uname -m)" = aarch64 && case "$(${deviceModel})" in 'Arduino UnoQ'|'Arduino UNO Q') true;; *) echo 'Target is not an Arduino UNO Q.' >&2; false;; esac`;
+export const requireSpeedBoard = `${requireBoard} && test "$(id -u)" != 0`;
 const usage = `Usage:
   node shared/uno-q.mjs build <app-id> [firmware|linux] [--incremental]
   node shared/uno-q.mjs probe <ssh|adb>
@@ -180,10 +181,9 @@ export async function transport(kind) {
     return {
       shell: (command, capture) => run('ssh', [...options, '-p', String(port), address, command], capture),
       pushFiles(files, directory) {
-        for (const cwd of new Set(files.map((file) => dirname(file)))) {
-          const sources = files.filter((file) => dirname(file) === cwd).map((file) => `./${basename(file)}`);
-          run('scp', [...options, '-P', String(port), ...sources, `${address}:${directory}/`], false, cwd);
-        }
+        const cwd = dirname(files[0]);
+        const sources = files.map(file => `./${relative(cwd, file).split(sep).join('/')}`);
+        run('scp', [...options, '-P', String(port), ...sources, `${address}:${directory}/`], false, cwd);
       },
     };
   }
@@ -200,26 +200,27 @@ export async function transport(kind) {
   };
 }
 
-export function appLabIsRunning(board) {
-  const status = board.shell(`if command -v arduino-app-cli >/dev/null 2>&1; then arduino-app-cli app ps --format json; else printf '{}\\n'; fi`, true);
-  return (JSON.parse(status).apps?.length ?? 0) > 0;
-}
-
 function stagePath(value) {
   if (!/^uno-q\.[a-zA-Z0-9]{6}$/.test(value ?? '')) throw new Error('Use the board stage ID printed by transfer.');
   return `/tmp/${value}`;
 }
 
-function verifyStage(stage, allowed) {
+export function enterStage(stageId) {
+  const stage = stagePath(stageId);
+  return `test ! -L ${stage} && cd ${stage} && test "$(stat -c %u:%a .)" = "$(id -u):700"`;
+}
+
+function verifyStage(stageId, allowed, consume) {
   const cases = allowed.map((names) => {
     const files = names.map((name) => `test -f ${name} && test ! -L ${name}`).join(' && ');
     return `'${names.join('\n')}') ${files};;`;
   }).join('\n');
-  return `${requireBoard} && test ! -L ${stage} && cd ${stage} && test "$(stat -c %u:%a .)" = "$(id -u):700" && ` +
-    `test -f SHA256SUMS && test ! -L SHA256SUMS && ! LC_ALL=C grep -Eqv '^[0-9a-f]{64}  [a-zA-Z0-9_.-]+$' SHA256SUMS && case "$(cut -c67- SHA256SUMS)" in ${cases}\n*) false;; esac && sha256sum --strict -c SHA256SUMS`;
+  const sums = consume ? `awk '${consume.map(name => `$2 == "${name}"`).join(' || ')}' SHA256SUMS | sha256sum --strict -c -` : 'sha256sum --strict -c SHA256SUMS';
+  return `${enterStage(stageId)} && ` +
+    `test -f SHA256SUMS && test ! -L SHA256SUMS && ! LC_ALL=C grep -Eqv '^[0-9a-f]{64}  [a-zA-Z0-9_.-]+$' SHA256SUMS && case "$(cut -c67- SHA256SUMS)" in ${cases}\n*) false;; esac && ${sums}`;
 }
 
-async function transfer(board, path) {
+export async function readBundle(path) {
   if (isAbsolute(path)) throw new Error('Use the bundle path relative to the repository.');
   const bundle = resolve(root, path);
   if (!/^out[\\/][a-z0-9-]+[\\/]release-[a-zA-Z0-9]+$/.test(relative(root, bundle))) {
@@ -229,29 +230,50 @@ async function transfer(board, path) {
   const names = expected.trimEnd().split('\n').map((line) => line.slice(66));
   const artifacts = variants.find((files) => files.join('\n') === names.join('\n'));
   if (!artifacts || expected !== await manifest(bundle, artifacts)) throw new Error('The local bundle does not match its checksums.');
+  return { files: [...artifacts, 'SHA256SUMS'].map(name => join(bundle, name)), artifacts };
+}
+
+export function createStage(board, files) {
   const remote = board.shell(`${requireBoard} && mktemp -d /tmp/uno-q.XXXXXX`, true);
-  const id = remote.replace(/^\/tmp\//, '');
+  const id = basename(remote);
   const stage = stagePath(id);
-  board.pushFiles([...artifacts, 'SHA256SUMS'].map((name) => join(bundle, name)), stage);
-  board.shell(verifyStage(stage, [artifacts]));
+  if (stage !== remote) throw new Error('Invalid board stage.');
+  try {
+    board.pushFiles(files, stage);
+    return id;
+  } catch (error) {
+    board.shell(`${requireBoard} && rm -rf -- ${stage}`);
+    throw error;
+  }
+}
+
+async function transfer(board, path) {
+  const { files, artifacts } = await readBundle(path);
+  const id = createStage(board, files);
+  const stage = stagePath(id);
+  board.shell(`${requireBoard} && { ${verifyStage(id, [artifacts])} || { rm -rf -- ${stage}; exit 1; }; }`);
   console.log(`Board stage: ${id}`);
+}
+
+export function loadPrepared(board, stageId, tags) {
+  const tag = tags ? ` && test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' ${tags.release})" = linux/arm64 && docker tag ${tags.release} ${tags.image}` : '';
+  board.shell(`${tags ? requireSpeedBoard : requireBoard} && ${verifyStage(stageId, [linux, full], tags && linux)} && docker load -i image.tar${tag}`);
 }
 
 export function flashPrepared(board, stageId, speed) {
   const stage = stagePath(stageId);
-  board.shell(requireBoard);
-  if (appLabIsRunning(board)) throw new Error('Stop the active App Lab app before direct flashing.');
   const recordOwner = speed ? `printf '%s\\n' '${speed.app}' > "${speedState}/speed-mcu"` : `rm -f -- "${speedState}/speed-mcu"`;
   const receipt = speed ? `; tmp=$(mktemp "${speedState}/.firmware.XXXXXX"); ` +
     `printf '%s\\n' '${speed.receipt}' >"$tmp"; mv -Tf -- "$tmp" "${speedState}/firmware"` : '';
-  return board.shell(lockSpeed(`set -eu; ${verifyStage(stage, [firmware, full])} || exit 1; cd /opt/openocd; ` +
+  const flash = lockSpeed(`set -eu; ${verifyStage(stageId, [firmware, full], speed && firmware)} || exit 1; ${requireIdle}; cd /opt/openocd; ` +
     `rm -f -- "${speedState}/firmware"; ${recordOwner}; ` +
     `./bin/openocd -d2 -s /opt/openocd -s /opt/openocd/share/openocd/scripts -f /opt/openocd/openocd_gpiod.cfg ` +
     `-c 'set filename ${stage}/loader.elf' -c 'set filename0 ${stage}/loader.elf' -c 'set filename1 ${stage}/sketch.elf-zsk.bin' ` +
-    `-f ${stage}/flash_sketch.cfg${receipt}`, speed));
+    `-f ${stage}/flash_sketch.cfg${receipt}`, speed);
+  return board.shell(`${speed ? requireSpeedBoard : requireBoard} && ${flash}`);
 }
 
-async function main([action, ...args]) {
+export async function main([action, ...args]) {
   if (action === '--help' && args.length === 0) return console.log(usage);
   if (action === 'build') {
     const incremental = args.at(-1) === '--incremental';
@@ -265,8 +287,7 @@ async function main([action, ...args]) {
     return transfer(await transport(args[0]), args[1]);
   }
   if (action === 'load' && args.length === 2) {
-    const stage = stagePath(args[1]);
-    return (await transport(args[0])).shell(`${verifyStage(stage, [linux, full])} && docker load -i image.tar`);
+    return loadPrepared(await transport(args[0]), args[1]);
   }
   if (action === 'flash' && args.length === 3 && args[2] === '--confirm-flash') {
     return flashPrepared(await transport(args[0]), args[1]);
