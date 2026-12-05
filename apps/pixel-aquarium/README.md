@@ -1,6 +1,6 @@
 # Pixel Aquarium
 
-Feed fish on the UNO Q LED matrix from a local web page. The landscape tank matches the proportions of the 13-column, 8-row matrix without drawing fish or grid lines. Click or tap the water, or aim with the arrow keys and press Enter or Space to feed. Once the board confirms the drop, a pellet sinks and fades from the selected cell. With reduced motion enabled, the pellet appears briefly without moving. Adjust the fish count from 0 to 15.
+Feed fish on the UNO Q LED matrix from a local web page. The landscape tank matches the proportions of the 13-column, 8-row matrix without drawing fish or grid lines. Click or tap anywhere in the water to feed the fish at the corresponding LED cell. Once the board confirms the drop, a pellet sinks and fades from the exact spot you touched or clicked. With a keyboard, aim with the arrow keys and press Enter or Space to drop food at the center of the selected cell. With reduced motion enabled, the pellet appears briefly without moving. Adjust the fish count from 0 to 15.
 
 The STM32 runs the fish simulation and draws the 13-by-8 matrix. Fish swim, coast, rest, and react to nearby fish. Food flashes until one fish eats it. Linux serves the page and sends feed and count commands over Arduino Bridge. The browser does not receive animation frames.
 
