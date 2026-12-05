@@ -5,6 +5,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rmdir, stat, writeFil
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLinuxBuildInputs } from './runtime.mjs';
+import { lockSpeed, speedState } from './speed-board.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const linux = ['image.tar'];
@@ -174,6 +175,20 @@ async function transfer(board, path) {
   console.log(`Board stage: ${id}`);
 }
 
+export function flashPrepared(board, stageId, speed) {
+  const stage = stagePath(stageId);
+  board.shell(requireBoard);
+  if (appLabIsRunning(board)) throw new Error('Stop the active App Lab app before direct flashing.');
+  const recordOwner = speed ? `printf '%s\\n' '${speed.app}' > "${speedState}/speed-mcu"` : `rm -f -- "${speedState}/speed-mcu"`;
+  const receipt = speed ? `; tmp=$(mktemp "${speedState}/.firmware.XXXXXX"); ` +
+    `printf '%s\\n' '${speed.receipt}' >"$tmp"; mv -Tf -- "$tmp" "${speedState}/firmware"` : '';
+  return board.shell(lockSpeed(`set -eu; ${verifyStage(stage, [firmware, full])} || exit 1; cd /opt/openocd; ` +
+    `rm -f -- "${speedState}/firmware"; ${recordOwner}; ` +
+    `./bin/openocd -d2 -s /opt/openocd -s /opt/openocd/share/openocd/scripts -f /opt/openocd/openocd_gpiod.cfg ` +
+    `-c 'set filename ${stage}/loader.elf' -c 'set filename0 ${stage}/loader.elf' -c 'set filename1 ${stage}/sketch.elf-zsk.bin' ` +
+    `-f ${stage}/flash_sketch.cfg${receipt}`, speed));
+}
+
 async function main([action, ...args]) {
   if (action === '--help' && args.length === 0) return console.log(usage);
   if (action === 'build' && [1, 2].includes(args.length)) return build(...args);
@@ -188,14 +203,7 @@ async function main([action, ...args]) {
     return (await transport(args[0])).shell(`${verifyStage(stage, [linux, full])} && docker load -i image.tar`);
   }
   if (action === 'flash' && args.length === 3 && args[2] === '--confirm-flash') {
-    const stage = stagePath(args[1]);
-    const board = await transport(args[0]);
-    board.shell(requireBoard);
-    if (appLabIsRunning(board)) throw new Error('Stop the active App Lab app before direct flashing.');
-    return board.shell(`${verifyStage(stage, [firmware, full])} && cd /opt/openocd && rm -f "$HOME/.local/share/uno-q/dev/firmware" && ` +
-      `./bin/openocd -d2 -s /opt/openocd -s /opt/openocd/share/openocd/scripts -f /opt/openocd/openocd_gpiod.cfg ` +
-      `-c 'set filename ${stage}/loader.elf' -c 'set filename0 ${stage}/loader.elf' -c 'set filename1 ${stage}/sketch.elf-zsk.bin' ` +
-      `-f ${stage}/flash_sketch.cfg`);
+    return flashPrepared(await transport(args[0]), args[1]);
   }
   throw new Error(usage);
 }

@@ -2,7 +2,7 @@
 
 `app-lab.mjs` builds and installs native App Lab releases. It also imports and syncs editable source. See the [local x86 skill](../.agents/skills/uno-q-local/SKILL.md) or [on-board skill](../.agents/skills/uno-q-app-lab/SKILL.md).
 
-`uno-q.mjs` builds and transfers direct-diagnostic bundles. `dev.mjs` plans incremental direct deployment. See [direct deployment](../docs/incremental.md).
+`uno-q.mjs` builds and transfers direct bundles. `dev.mjs` plans, deploys, and stops [speed-mode apps](../.agents/skills/uno-q-speed/SKILL.md).
 
 `firmware/Dockerfile` installs the pinned Arduino toolchain in a Linux x86-64 image. It compiles an app's `firmware/sketch/` and exports the upload files. Do not install board credentials or board clients in this image.
 

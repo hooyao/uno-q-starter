@@ -1,8 +1,6 @@
-# Direct deployment contracts
+# Speed mode contracts
 
-Use direct deployment only when the user does not need App Lab to own the runtime. For the default App Lab release workflow, use the [local x86 skill](../.agents/skills/uno-q-local/SKILL.md).
-
-For direct deployment, install `tar` on the host. Run `node shared/dev.mjs plan running-man adb`. Use `deploy` to apply changes. Select `linux` for a Linux-only update. Select `firmware --confirm-flash` only with approval.
+Use the [speed mode skill](../.agents/skills/uno-q-speed/SKILL.md) during development and for user checks. Install `tar` on the host for Python source uploads. Use the [App Lab handoff](../.agents/skills/uno-q-local/SKILL.md) for delivery.
 
 The plan hashes file names and contents with SHA-256. It compares each group with its own board state.
 
@@ -23,6 +21,6 @@ The source mount is `/app`. Launch the Python app from `/app/current`. Set `PYTH
 
 ## Firmware ownership
 
-There is one MCU per board. Do not deploy to the same board in parallel. If the firmware receipt is missing or invalid, a default deployment skips the MCU. Use an explicit `firmware` deployment with flash approval to create a receipt.
+There is one MCU per board. Use the same board account for deployment and Stop. Do not run App Lab and speed mode on the same board at the same time. The MCU receipt records only firmware flashed by speed mode.
 
-After an external flash, including an App Lab run, remove `~/.local/share/uno-q/dev/firmware` on the board. A receipt cannot detect an external MCU write.
+Stop cancels pending speed activations and blocks new ones until the operator approves arming speed mode. It stops the selected app's labeled container. It halts the MCU only when the app owns it. Stop clears the flash receipt after a successful halt. To begin a later speed session, select `firmware` explicitly if the plan shows no verified receipt. Stop does not erase the sketch or protect against a power cycle.

@@ -1,23 +1,21 @@
 # UNO Q Starter
 
-**Build on x86-64. Run and stop in Arduino App Lab.**
+**Fast UNO Q development for coding agents. Native Arduino App Lab delivery.**
 
-UNO Q Starter is a development harness for coding agents. The host builds an Arduino App Lab release for both processors on the UNO Q. After installation, the app runs under App Lab, not as a separate Docker workload.
+Use local x86-64 builds and direct deployment to test a sketch or Python change on the board. When the app is ready, hand over an Arduino App Lab project with native **Run** and **Stop**.
 
 Open the repository in your coding agent and start with [AGENTS.md](AGENTS.md).
 
-## Try Running Man
+## Develop and test
 
-[Running Man](apps/running-man/README.md) is the smoke app. A Python process logs `App started`, and the STM32 animates the LED matrix.
+[Running Man](apps/running-man/README.md) is the smoke app. The STM32 animates the LED matrix while Python runs on Linux. In [speed mode](.agents/skills/uno-q-speed/SKILL.md), a Python-only update uploads source and restarts the container without sending another image or reflashing the MCU. Use speed mode for visual checks too.
 
-> Build the Running Man App Lab release locally. Do not contact the board.
+Set up [USB ADB or Wi-Fi SSH](config/README.md). To stop the smoke app during a check, run:
 
 ```sh
-node shared/app-lab.mjs build running-man
+node shared/dev.mjs stop running-man adb
 ```
 
-Use Node.js 20 or later and a local x86-64 Linux Docker engine or Docker Desktop with Arm64 execution support. The build prints a `.ard` path. It does not need a connected board.
+## Deliver in App Lab
 
-Follow the [local x86 skill](.agents/skills/uno-q-local/SKILL.md) to install the release over USB or Wi-Fi. Open it in **My Apps** and use **Run** and **Stop** there. Keep board settings in [ignored local config](config/README.md).
-
-For an editable app that builds entirely on the UNO Q, use the [on-board App Lab skill](.agents/skills/uno-q-app-lab/SKILL.md). Both build paths use the [same source layout](docs/app-lab.md).
+Follow [App Lab handoff](.agents/skills/uno-q-local/SKILL.md) when development is complete. It builds an official `.ard` release on x86-64 and installs it in **My Apps**. App Lab owns the final runtime and its controls. The same source also supports [editing and building entirely on the board](.agents/skills/uno-q-app-lab/SKILL.md).

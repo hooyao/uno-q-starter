@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildAppLabRelease, checksum } from './app-lab-build.mjs';
+import { speedState } from './speed-board.mjs';
 import { requireBoard, transport } from './uno-q.mjs';
 
 const apps = fileURLToPath(new URL('../apps/', import.meta.url));
@@ -129,6 +130,9 @@ async function installRelease(via, file) {
   }
   const digest = await checksum(local);
   const board = await transport(via);
+  board.shell(`set -eu; ${requireBoard} || exit 1; speed=$(docker ps -q --filter label=io.uno-q.dev-app); ` +
+    `if [ -n "$speed" ] || [ -s "${speedState}/speed-mcu" ]; then ` +
+    `echo 'Stop speed mode before the App Lab handoff.' >&2; exit 1; fi`);
   const stage = board.shell(`${requireBoard} && mktemp -d /tmp/uno-q.XXXXXX`, true);
   if (!/^\/tmp\/uno-q\.[A-Za-z0-9]{6}$/.test(stage)) throw new Error('Invalid board staging directory.');
   try {

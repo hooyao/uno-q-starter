@@ -4,12 +4,15 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRuntime } from './runtime.mjs';
-import { appLabIsRunning, requireBoard, transport } from './uno-q.mjs';
+import { appLabIsRunning, flashPrepared, requireBoard, transport } from './uno-q.mjs';
+import { armSpeed, lockSpeed, speedState, speedToken, stopSpeed } from './speed-board.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const state = '$HOME/.local/share/uno-q/dev';
+const state = speedState;
 const firmwareReceipt = `"${state}/firmware"`;
-const usage = 'Usage: node shared/dev.mjs <plan|deploy> <app-id> <ssh|adb> [all|firmware|linux] [--confirm-flash]';
+const usage = `Usage:
+  node shared/dev.mjs <plan|deploy> <app-id> <ssh|adb> [all|firmware|linux] [--confirm-flash]
+  node shared/dev.mjs <stop|arm> <app-id> <ssh|adb>`;
 
 function run(program, args, capture = false) {
   const result = spawnSync(program, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', capture ? 'pipe' : 'inherit', 'inherit'] });
@@ -80,14 +83,14 @@ export async function stagePython(board, app, { revision, records }) {
   }
 }
 
-function activateLinux(board, app, linux) {
+function activateLinux(board, app, linux, token) {
   const name = `uno-q-dev-${app}`;
   const image = quote(linux.image);
   const current = quote(`releases/${linux.source.revision}`);
   const runtimeKey = linux.runtime?.key ?? '';
   const runtimeFlags = (linux.runtime?.flags ?? []).map(quote).join(' ');
   const runtimeArgs = (linux.runtime?.args ?? []).map(quote).join(' ');
-  board.shell(`set -eu
+  board.shell(lockSpeed(`set -eu
 source="${state}/${app}/source"
 test -d "$source/releases/${linux.source.revision}"
 image=${image}
@@ -148,7 +151,7 @@ else
   if [ -n "$old" ]; then docker rename "$saved" "$name" && docker start "$name" >&2; fi
 fi
 echo 'The Linux process did not stay running.' >&2
-exit 1`);
+exit 1`, { app, token }));
 }
 
 async function main(args) {
@@ -156,13 +159,20 @@ async function main(args) {
   const confirmation = options.at(-1) === '--confirm-flash';
   if (confirmation) options.pop();
   const target = options[0] ?? 'all';
-  if (!['plan', 'deploy'].includes(action) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(app ?? '') ||
-      !['ssh', 'adb'].includes(via) || options.length > 1 || !['all', 'firmware', 'linux'].includes(target) || (action === 'plan' && confirmation)) {
+  const validAction = ['stop', 'arm'].includes(action) ? args.length === 3 : ['plan', 'deploy'].includes(action) && options.length <= 1 &&
+    ['all', 'firmware', 'linux'].includes(target) && !(action === 'plan' && confirmation);
+  if (!validAction || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(app ?? '') || !['ssh', 'adb'].includes(via)) {
     throw new Error(usage);
   }
 
   const board = await transport(via);
   board.shell(`${requireBoard} && test "$(id -u)" != 0`);
+  if (action === 'stop') return stopSpeed(board, app);
+  if (action === 'arm') {
+    if (appLabIsRunning(board)) throw new Error('Stop the active App Lab app before arming speed mode.');
+    return armSpeed(board, app);
+  }
+  const token = speedToken(board, app);
   const appDir = join(root, 'apps', app);
   let firmware;
   let linux;
@@ -225,17 +235,13 @@ async function main(args) {
       cli(['load', via, stage]);
       board.shell(`test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' ${release})" = linux/arm64 && docker tag ${release} ${linux.image}`);
     }
-    if (firmware?.build) {
-      cli(['flash', via, stage, '--confirm-flash']);
-      board.shell(`set -eu; install -d -m 0700 "${state}"; tmp=$(mktemp "${state}/.firmware.XXXXXX"); ` +
-        `printf '%s\\n' ${quote(firmware.receipt)} >"$tmp"; mv -f "$tmp" ${firmwareReceipt}`);
-    }
+    if (firmware?.build) flashPrepared(board, stage, { app, token, receipt: firmware.receipt });
     board.shell(`rm -rf -- /tmp/${stage}`);
   }
   if (linux?.upload) await stagePython(board, app, linux.source);
   if (activate) {
     if (appLabIsRunning(board)) throw new Error('App Lab started an app during deployment. Stop it before direct activation.');
-    activateLinux(board, app, linux);
+    activateLinux(board, app, linux, token);
   }
 }
 

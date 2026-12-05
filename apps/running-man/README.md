@@ -6,7 +6,7 @@ The imported sources retain their notices. See [MPL 2.0](LICENSE). The local por
 
 ## Build and run
 
-Use the [local x86 skill](../../.agents/skills/uno-q-local/SKILL.md) to build an App Lab release on the host. Test the app with **Run** and **Stop** in App Lab. Use the [on-board skill](../../.agents/skills/uno-q-app-lab/SKILL.md) to build an editable copy on the UNO Q.
+Use [speed mode](../../.agents/skills/uno-q-speed/SKILL.md) to develop and check the demo. Stop it before the [local x86 App Lab handoff](../../.agents/skills/uno-q-local/SKILL.md). Use the [on-board skill](../../.agents/skills/uno-q-app-lab/SKILL.md) to build an editable copy on the UNO Q.
 
 ## Measure direct deployment
 
