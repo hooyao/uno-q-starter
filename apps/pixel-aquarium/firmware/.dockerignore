@@ -1,0 +1,6 @@
+*
+!sketch/
+sketch/*
+!sketch/sketch.ino
+!sketch/aquarium.h
+!sketch/aquarium.cpp
