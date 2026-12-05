@@ -16,7 +16,7 @@ function point(x, y) {
 function command(path, body, confirmed) {
   if (pending >= 5) {
     statusLine.textContent = 'Too many commands waiting. Try again in a moment.';
-    return;
+    return Promise.resolve(false);
   }
   pending++;
   queue = queue.then(async () => {
@@ -28,12 +28,15 @@ function command(path, body, confirmed) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       statusLine.textContent = confirmed(data);
+      return true;
     } catch (error) {
       statusLine.textContent = `Not confirmed. ${error.message}`;
+      return false;
     } finally {
       pending--;
     }
   });
+  return queue;
 }
 
 tank.addEventListener('keydown', event => {
@@ -51,17 +54,16 @@ tank.addEventListener('click', event => {
     y = (event.clientY - box.top) / box.height;
     point(Math.floor(13 * x), Math.floor(8 * y));
   }
-  const cell = {col, row};
-  command('/api/feed', cell, () => {
-    const drop = document.createElement('span');
-    drop.className = 'food-drop';
-    drop.setAttribute('aria-hidden', 'true');
-    drop.style.left = `${100 * x}%`;
-    drop.style.top = `${100 * y}%`;
-    drop.style.setProperty('--sink', `${Math.min(9, (1 - y) * 100 * 8 / 13)}cqw`);
-    drop.addEventListener('animationend', () => drop.remove(), {once: true});
-    tank.append(drop);
-    return 'Food dropped.';
+  const drop = document.createElement('span');
+  drop.className = 'food-drop';
+  drop.setAttribute('aria-hidden', 'true');
+  drop.style.left = `${100 * x}%`;
+  drop.style.top = `${100 * y}%`;
+  drop.style.setProperty('--sink', `${Math.min(9, (1 - y) * 100 * 8 / 13)}cqw`);
+  drop.addEventListener('animationend', () => drop.remove(), {once: true});
+  tank.append(drop);
+  command('/api/feed', {col, row}, () => 'Food dropped.').then(accepted => {
+    if (!accepted) drop.remove();
   });
 });
 document.querySelector('form').addEventListener('submit', event => {
