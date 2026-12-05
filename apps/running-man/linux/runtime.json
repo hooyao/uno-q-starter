@@ -1,0 +1,10 @@
+{
+  "workdir": "/app/current",
+  "command": ["python", "/app/current/main.py"],
+  "env": {
+    "BOARD_NAME": "unoq",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONUNBUFFERED": "1"
+  },
+  "readyLog": "App started"
+}

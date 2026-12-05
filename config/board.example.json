@@ -1,0 +1,10 @@
+{
+  "ssh": {
+    "host": "uno-q.example.invalid",
+    "user": "YOUR_BOARD_USER",
+    "port": 22
+  },
+  "adb": {
+    "serial": "YOUR_USB_SERIAL"
+  }
+}

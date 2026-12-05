@@ -1,0 +1,5 @@
+*
+!sketch/
+sketch/*
+!sketch/sketch.ino
+!sketch/frames.h
