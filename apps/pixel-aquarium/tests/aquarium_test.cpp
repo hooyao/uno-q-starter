@@ -118,6 +118,21 @@ static void foodChase() {
     assert(!fed.hasFood() && fed.fish(0).motion == Motion::Scatter);
 }
 
+static void nearbyPelletDoesNotCauseOrbiting() {
+    const int speeds[] = {50, 80};
+    for (int speed : speeds) {
+        Tank tank(16);
+        assert(tank.setCount(1));
+        for (int i = 0; i < 20; ++i) tank.tick();
+        Cell start = pixel(tank.fish(0).position);
+        assert(start.col == 5 && start.row == 3 && tank.fish(0).velocity.y < -0.1f);
+        assert(tank.setTuning({speed, 2, 6, 4}));
+        assert(tank.feed(start.col + 1, start.row));
+        for (int i = 0; i < 40 && tank.hasFood(); ++i) tank.tick();
+        assert(!tank.hasFood());
+    }
+}
+
 static void nearestPellet() {
     Tank pair(456);
     pair.setCount(1);
@@ -214,6 +229,7 @@ static void tuning() {
 
 int main() {
     tuning();
-    countAndRaster(); adversarialPaths(); foodChase(); nearestPellet(); simultaneousFood(); denseTank();
+    countAndRaster(); adversarialPaths(); foodChase(); nearbyPelletDoesNotCauseOrbiting();
+    nearestPellet(); simultaneousFood(); denseTank();
     std::puts("Pixel Aquarium motion, feeding, count, and raster checks passed.");
 }
