@@ -1,0 +1,15 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #f4f5eb; color: #123d3b; font: 1rem/1.5 system-ui,sans-serif }
+main { width: min(100% - 2rem, 34rem); margin: 2rem auto 4rem }
+header { border-bottom: 2px solid; padding-bottom: .8rem }
+.tag, #aim { font: 600 .85rem/1.5 ui-monospace,monospace; letter-spacing: .06em }
+h1 { font-size: clamp(2.25rem, 8vw, 3.8rem); line-height: 1; letter-spacing: -.06em; margin: .45rem 0 }
+h2 { margin-bottom: .2rem } p { margin: .4rem 0 1rem }
+button, input { font: inherit; border-radius: .5rem; border: 1px solid #246565; min-height: 44px; padding: .5rem .9rem }
+button { color: white; background: #155957; cursor: pointer } button:hover { filter: brightness(1.08) }
+#tank { width: 100%; aspect-ratio: 1; display: block; position: relative; cursor: crosshair; border: 5px solid #225755; border-radius: 1.5rem; background: radial-gradient(ellipse at 18% 5%, #ade3d6, transparent 54%), radial-gradient(ellipse at 75% 85%, #227d82, transparent 68%), #65b7b4; box-shadow: inset 0 0 2rem #174f542e }
+#tank:focus-visible::after { content: ''; position: absolute; left: var(--x,50%); top: var(--y,43.75%); transform: translate(-50%,-50%); width: 1rem; height: 1rem; border: 2px solid white; outline: 2px solid #133d3b; border-radius: 100% }
+:focus-visible { outline: 3px solid #842f0b; outline-offset: 3px }
+#aim { margin-top: .5rem } form { border-top: 1px solid #8eaaa4; padding-top: 1rem }
+label { font-weight: 700 } .controls { display: flex; gap: .65rem; margin: .4rem 0 } input { width: 6rem }
+#status { min-height: 1.5em; margin-top: 1rem; font-weight: 600 }

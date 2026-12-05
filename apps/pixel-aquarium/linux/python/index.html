@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Aquarium</title><link rel="stylesheet" href="/tank.css"><script defer src="/tank.js"></script>
+<main>
+<header><span class="tag">UNO Q &nbsp;/&nbsp; Tank control</span><h1>Pixel Aquarium</h1></header>
+<section aria-labelledby="surface"><h2 id="surface">Feed the tank</h2>
+<p id="hint">Tap the water to drop food. With a keyboard, aim with the arrow keys and press Enter or Space to feed.</p>
+<button id="tank" type="button" aria-label="Drop food in the tank" aria-describedby="hint aim"></button>
+<p id="aim" aria-live="polite">Column 6 · Row 3</p></section>
+<form><label for="count">Fish count</label><div class="controls"><input id="count" type="number" min="0" max="15" value="6" required aria-describedby="range"><button>Set count</button></div><small id="range">Choose 0 to 15 fish.</small></form>
+<p id="status" role="status">Reading fish count…</p>
+</main></html>
