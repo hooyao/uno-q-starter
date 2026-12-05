@@ -16,6 +16,10 @@ node shared/dev.mjs stop pixel-aquarium ssh
 
 Use `adb` instead if you deployed over USB. For delivery, use the [App Lab handoff](../../.agents/skills/uno-q-local/SKILL.md).
 
+## Tune the tank
+
+Use the web controls to set the maximum swim speed, fish brightness, food brightness, and food blink rate. Select **Apply** to send the values to the STM32. The page reads the board's current values when it opens. Restarting the STM32 restores the defaults.
+
 ## Check the matrix
 
 Watch a fish coast to a stop, then watch it react when a neighbor passes. Drop food and check that the flash disappears when a fish reaches it. Set the count to 15 and check that the dots do not merge. Set the count to 0 and check that no fish remain.
