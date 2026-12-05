@@ -72,6 +72,10 @@ class AquariumHTTP(unittest.TestCase):
             self.bridge.call.side_effect = error
             self.assertEqual(self.request('GET', '/api/count')[0], code)
 
+    def test_rejected_food_is_not_shown_as_an_accepted_drop(self):
+        self.bridge.call.return_value = False
+        self.assertEqual(self.request('POST', '/api/feed', '{"col":0,"row":0}')[0], 409)
+
     def test_overlapping_command_fails_without_second_rpc(self):
         entered, release = threading.Event(), threading.Event()
 

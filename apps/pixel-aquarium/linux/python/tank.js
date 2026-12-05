@@ -2,7 +2,8 @@ const tank = document.querySelector('#tank');
 const aim = document.querySelector('#aim');
 const count = document.querySelector('#count');
 const statusLine = document.querySelector('#status');
-let col = 6, row = 3, pending = false;
+let col = 6, row = 3, pending = 0;
+let queue = Promise.resolve();
 
 function point(x, y) {
   col = Math.max(0, Math.min(12, x));
@@ -12,22 +13,27 @@ function point(x, y) {
   aim.textContent = `Column ${col} · Row ${row}`;
 }
 
-async function command(path, body, confirmed) {
-  if (pending) return;
-  pending = true;
-  statusLine.textContent = 'Waiting for the board…';
-  try {
-    const response = await fetch(path, body && {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    statusLine.textContent = confirmed(data);
-  } catch (error) {
-    statusLine.textContent = `Not confirmed. ${error.message}`;
-  } finally {
-    pending = false;
+function command(path, body, confirmed) {
+  if (pending >= 5) {
+    statusLine.textContent = 'Too many commands waiting. Try again in a moment.';
+    return;
   }
+  pending++;
+  queue = queue.then(async () => {
+    statusLine.textContent = 'Waiting for the board…';
+    try {
+      const response = await fetch(path, body && {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      statusLine.textContent = confirmed(data);
+    } catch (error) {
+      statusLine.textContent = `Not confirmed. ${error.message}`;
+    } finally {
+      pending--;
+    }
+  });
 }
 
 tank.addEventListener('keydown', event => {
@@ -38,7 +44,6 @@ tank.addEventListener('keydown', event => {
   }
 });
 tank.addEventListener('click', event => {
-  if (pending) return;
   let x = (col + .5) / 13, y = (row + .5) / 8;
   if (event.detail) {
     const box = tank.getBoundingClientRect();

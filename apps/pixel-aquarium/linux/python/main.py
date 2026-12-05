@@ -50,6 +50,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {'count': result})
         elif result is True:
             return self.reply(200, {'ok': True})
+        elif method == 'aquarium_feed' and result is False:
+            return self.fail(409, 'This spot already has food, or the tank holds four pellets.')
         self.fail(502, 'Board did not confirm the command.')
 
     def do_GET(self):
