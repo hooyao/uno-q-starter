@@ -19,6 +19,12 @@ Keep `linux/python/` and `linux/runtime.json` out of the Docker context. Use pin
 
 The source mount is `/app`. Launch the Python app from `/app/current`. Set `PYTHONDONTWRITEBYTECODE=1` for the read-only mount. The deploy command checks the new process. On a startup failure, it attempts to restore the previous source and container. It manages only containers named `uno-q-dev-<app-id>`.
 
+## Local firmware workspace
+
+Speed mode keeps `/src/sketch` and `/build-cache/build` in named volumes on the local x86 Docker engine. They are not on the UNO Q. Run `docker volume ls --filter name=uno-q-fw-` to find the volumes. Use `docker volume inspect <volume>` to see the path inside the engine. Docker Desktop stores these volumes in its Linux backend.
+
+The builder syncs the filtered firmware inputs without rewriting unchanged files. Each workspace belongs to one app, checkout, and toolchain. Deleted inputs, profile changes, or a failed compile clear the build cache. Clean and incremental builds use the same compiler command and output checks.
+
 ## Firmware ownership
 
 There is one MCU per board. Use the same board account for deployment and Stop. Do not run App Lab and speed mode on the same board at the same time. The MCU receipt records only firmware flashed by speed mode.

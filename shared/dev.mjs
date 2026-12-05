@@ -179,8 +179,8 @@ async function main(args) {
   if (target !== 'linux') {
     const records = await files(join(appDir, 'firmware'));
     if (!records.some(([path]) => path === 'sketch/sketch.ino')) throw new Error('Missing MCU sketch.');
-    const recipe = await readFile(join(root, 'shared/firmware/Dockerfile'));
-    const revision = fingerprint([...records, ['shared/firmware/Dockerfile', recipe]]);
+    const tools = await files(join(root, 'shared', 'firmware'));
+    const revision = fingerprint([...records, ...tools.map(([path, bytes]) => [`shared/firmware/${path}`, bytes])]);
     const receipt = `${app} ${revision}`;
     const installed = board.shell(`if [ -f ${firmwareReceipt} ]; then cat ${firmwareReceipt}; fi`, true);
     const status = !/^[a-z0-9]+(?:-[a-z0-9]+)* [a-f0-9]{64}$/.test(installed) ? 'unknown' : installed === receipt ? 'unchanged' : 'changed';
@@ -222,7 +222,7 @@ async function main(args) {
 
   if (firmware?.build || linux?.build) {
     const component = firmware?.build && linux?.build ? [] : [firmware?.build ? 'firmware' : 'linux'];
-    const built = cli(['build', app, ...component], true);
+    const built = cli(['build', app, ...component, ...(firmware?.build ? ['--incremental'] : [])], true);
     console.log(built);
     const bundle = built.match(/^Bundle: (out\/[a-z0-9-]+\/release-[a-zA-Z0-9]+)\s*$/m)?.[1];
     const transfer = cli(['transfer', via, bundle ?? ''], true);
