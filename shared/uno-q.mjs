@@ -54,6 +54,16 @@ function buildx(context, args) {
   });
 }
 
+export function localDockerContext() {
+  const context = run('docker', ['context', 'show'], true);
+  const host = process.env.DOCKER_HOST || run('docker', ['context', 'inspect', context, '--format', '{{.Endpoints.docker.Host}}'], true);
+  if (!/^(?:unix:\/\/|npipe:\/\/)/.test(host)) throw new Error('Select a local Docker context.');
+  if (!['linux/x86_64', 'linux/amd64'].includes(run('docker', ['info', '--format', '{{.OSType}}/{{.Architecture}}'], true))) {
+    throw new Error('Use an x86-64 engine in Linux container mode.');
+  }
+  return context;
+}
+
 async function build(app, component) {
   if (component !== undefined && !['linux', 'firmware'].includes(component)) throw new Error('Select firmware or linux.');
   const artifacts = component === 'linux' ? linux : component === 'firmware' ? firmware : full;
@@ -61,12 +71,7 @@ async function build(app, component) {
   const appDir = join('apps', app);
   if (component !== 'linux') await stat(join(root, appDir, 'firmware', 'sketch', 'sketch.ino'));
   if (component !== 'firmware') await checkLinuxBuildInputs(join(root, appDir, 'linux'));
-  const context = run('docker', ['context', 'show'], true);
-  const host = process.env.DOCKER_HOST || run('docker', ['context', 'inspect', context, '--format', '{{.Endpoints.docker.Host}}'], true);
-  if (!/^(?:unix:\/\/|npipe:\/\/)/.test(host)) throw new Error('Select a local Docker context.');
-  if (!['linux/x86_64', 'linux/amd64'].includes(run('docker', ['info', '--format', '{{.OSType}}/{{.Architecture}}'], true))) {
-    throw new Error('Use an x86-64 engine in Linux container mode.');
-  }
+  const context = localDockerContext();
   const parent = join(root, 'out', app);
   await mkdir(parent, { recursive: true });
   const bundle = await mkdtemp(join(parent, 'release-'));

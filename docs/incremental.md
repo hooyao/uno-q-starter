@@ -1,6 +1,8 @@
 # Direct deployment contracts
 
-Use the [local x86 skill](../.agents/skills/uno-q-local/SKILL.md) for commands. Install `tar` on the host for Python uploads.
+Use direct deployment only when the user does not need App Lab to own the runtime. For the default App Lab release workflow, use the [local x86 skill](../.agents/skills/uno-q-local/SKILL.md).
+
+For direct deployment, install `tar` on the host. Run `node shared/dev.mjs plan running-man adb`. Use `deploy` to apply changes. Select `linux` for a Linux-only update. Select `firmware --confirm-flash` only with approval.
 
 The plan hashes file names and contents with SHA-256. It compares each group with its own board state.
 

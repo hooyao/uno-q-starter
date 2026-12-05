@@ -6,6 +6,8 @@ Read only the section for the failed step. Keep the exact command, exit status, 
 | --- | --- |
 | Docker cannot connect | Start the local Docker engine. On Windows, start Docker Desktop and use Linux containers. Run `docker info`. |
 | ARM build reports `exec format error` | Run `docker buildx inspect --bootstrap`. Use a local builder with Arm64 execution support. Docker Desktop provides emulation. On Linux, follow the Docker multi-platform guide in the technical reference. |
+| App Lab runner tag does not match the pin | Check the local runner tag and digest. Use a Docker context with the required Arm64 runner. Do not overwrite another workflow's image tag. |
+| App Lab does not show the release | Check `arduino-app-cli app list` on the selected board. Install the `.ard` with the native installer. An image loaded with Docker is not an App Lab app. |
 | Toolchain install reports `EOF` or `Download failed` | Check access to `downloads.arduino.cc`, GitHub releases, and the Debian mirror from Docker. Restart the build after access returns. Do not change the board core to hide a download error. |
 | Firmware export cannot find a file | Check the core and FQBN in `shared/firmware/Dockerfile`. Use the core's upload file. Do not substitute the raw `.bin`, `.hex`, or `.elf`. |
 | SSH rejects the host key | Verify the key with the board owner. Update OpenSSH trust only after verification. Do not disable host-key checks. |

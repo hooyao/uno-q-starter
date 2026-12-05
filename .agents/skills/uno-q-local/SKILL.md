@@ -1,28 +1,16 @@
 ---
 name: uno-q-local
-description: Plan, build, deploy, and test Arduino UNO Q apps with a local x86-64 Docker engine. Use for fast iteration, direct USB or Wi-Fi transfer, and offline artifact delivery.
+description: Build an Arduino App Lab release on a local x86-64 host, install it over USB or Wi-Fi, and verify native App Lab Run and Stop.
 ---
 
-# Develop on local x86
+# Build locally and run in App Lab
 
-Use this mode only for direct deployment. Use [App Lab](../uno-q-app-lab/SKILL.md) when the user wants native **Run** and **Stop**. App Lab cannot stop a direct Docker container.
+Use this workflow by default. From the repository root:
 
-Run commands from the repository root. Use `adb` for USB or `ssh` for Wi-Fi. For a new host or board, use [setup and smoke test](references/full-bundle.md).
+1. Check Node.js 20 or later, `docker info`, and `docker buildx inspect --bootstrap`. Use a local x86-64 Linux engine or Docker Desktop with Arm64 execution support. A cold build needs package and image downloads. The Arduino builder uses `/var/run/docker.sock` in the Linux engine to run the Arm64 Python preparation container.
+2. Run `node shared/app-lab.mjs build running-man`. Record the `Release:` path under `out/running-man/app-lab/`. The builder reuses a verified archive if its inputs match. The build does not contact the board.
+3. Set [local board settings](../../../config/README.md). Run `node shared/uno-q.mjs probe adb`. Use `ssh` for configured Wi-Fi. Check the selected board.
+4. Install the trusted archive with `node shared/app-lab.mjs install adb <release.ard> --confirm-install`. Check the app ID in **My Apps**. Skip installation if that release is already listed. Installation does not start the app.
+5. Get approval before you select **Run**. Stop any other MCU workload first. Use **Run** and **Stop** in App Lab. Check `arduino-app-cli app ps` on the board. For Running Man, check the Python log for `App started` and observe one LED animation cycle.
 
-1. Run `node shared/dev.mjs plan running-man adb`. Check the components the plan selects.
-2. Apply the matching action:
-
-| Change | Command and expected action |
-| --- | --- |
-| Python code or assets only | `node shared/dev.mjs deploy running-man adb linux`. Upload `linux/python/`. Restart the same container with the same image. |
-| Linux Dockerfile or dependencies, such as `linux/requirements.txt` | Use the same Linux command. Build and upload the new Arm64 image if the board does not have it. |
-| Launch settings in `linux/runtime.json` only | Use the same Linux command. Recreate the container with the available image. Do not build or upload a new image. |
-| Sketch, MCU library, or firmware recipe | Get approval. Run `node shared/dev.mjs deploy running-man adb firmware --confirm-flash`. Build, transfer, and flash only the STM32 files. |
-| Both targets | Get flash approval if the plan requires it. Run `node shared/dev.mjs deploy running-man adb --confirm-flash`. Build both targets in parallel when both need a build. |
-| No change and the container is running | Do not build, upload, restart, or flash. |
-
-The plan uses separate hashes for the firmware, image inputs, and Python source. If the firmware receipt is missing, the default deployment skips the MCU. Select `firmware` with approval to initialize it. A base-only app such as Running Man reuses the pinned base if the board already has it.
-
-3. Check the running app. For Running Man, check `docker logs uno-q-dev-running-man` for `App started` after a Linux update. After a flash, observe a full LED animation cycle. A successful upload or flash exit status is not a runtime test.
-
-Use the [incremental reference](../../../docs/incremental.md) when you add an app or switch firmware owners. If a step fails, open [troubleshooting](references/troubleshooting.md).
+Do not start a separate Docker container when App Lab must own the app. To edit in App Lab or build entirely on the board, use the [on-board skill](../uno-q-app-lab/SKILL.md). Use the [direct smoke procedure](references/full-bundle.md) only for an explicit diagnostic task. If a step fails, open [troubleshooting](references/troubleshooting.md).

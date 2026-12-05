@@ -1,9 +1,9 @@
 # Agent instructions
 
-## Choose a workflow
+## Start here
 
-- [Arduino App Lab](.agents/skills/uno-q-app-lab/SKILL.md): import and sync editable apps. Use native **Run** and **Stop**.
-- [Local x86](.agents/skills/uno-q-local/SKILL.md): build on the host and deploy directly.
+- Default: [build on local x86 and deploy to Arduino App Lab](.agents/skills/uno-q-local/SKILL.md). Use App Lab **Run** and **Stop** for installed releases.
+- If the user selects an on-board build, use the [App Lab source workflow](.agents/skills/uno-q-app-lab/SKILL.md).
 - [Running Man](apps/running-man/README.md) is the default smoke app.
 
 ## Project rules
