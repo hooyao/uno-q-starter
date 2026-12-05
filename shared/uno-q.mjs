@@ -107,7 +107,7 @@ export async function transport(kind) {
   }
 
   if (kind === 'ssh') {
-    const { host, user, port = 22 } = config?.ssh ?? {};
+    const { host, user, port = 22, configFile } = config?.ssh ?? {};
     if (typeof host !== 'string' || host === 'uno-q.example.invalid' || !/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(host)
       || typeof user !== 'string' || !/^[a-z_][a-z0-9_-]*$/.test(user)
       || !Number.isInteger(port) || port < 1 || port > 65535) {
@@ -115,6 +115,12 @@ export async function transport(kind) {
     }
     const address = `${user}@${host}`;
     const options = ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=10'];
+    if (configFile !== undefined) {
+      if (typeof configFile !== 'string' || !configFile || /[\0\r\n]/.test(configFile)) throw new Error('Set ssh.configFile to a local OpenSSH config file.');
+      const path = resolve(root, configFile);
+      if (!(await lstat(path)).isFile()) throw new Error('ssh.configFile must be a regular file.');
+      options.push('-F', path);
+    }
     return {
       shell: (command, capture) => run('ssh', [...options, '-p', String(port), address, command], capture),
       pushFiles(files, directory) {
