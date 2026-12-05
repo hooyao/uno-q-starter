@@ -90,9 +90,15 @@ function activateLinux(board, app, linux, token) {
   const runtimeKey = linux.runtime?.key ?? '';
   const runtimeFlags = (linux.runtime?.flags ?? []).map(quote).join(' ');
   const runtimeArgs = (linux.runtime?.args ?? []).map(quote).join(' ');
+  const routerSocket = '/var/run/arduino-router.sock';
+  const bridgeSetup = linux.runtime?.arduinoBridge ?
+    `test -S ${routerSocket} || { echo 'Arduino Router socket is not available.' >&2; exit 1; }; bridge_gid=$(stat -c %g ${routerSocket})` : '';
+  const bridgeFlags = linux.runtime?.arduinoBridge ?
+    `--mount type=bind,source=${routerSocket},target=${routerSocket},readonly --group-add "$bridge_gid"` : '';
   board.shell(lockSpeed(`set -eu
 source="${state}/${app}/source"
 test -d "$source/releases/${linux.source.revision}"
+${bridgeSetup}
 image=${image}
 name=${name}
 owner=$(docker container inspect --format '{{index .Config.Labels "io.uno-q.dev-app"}}' "$name" 2>/dev/null || true)
@@ -141,7 +147,7 @@ else
   fi
   if switch_source ${current} && docker run -d --pull never --label io.uno-q.dev-app=${app} \\
     --label io.uno-q.dev-runtime=${quote(runtimeKey)} --name "$name" \\
-    --mount "type=bind,source=$source,target=/app,readonly" ${runtimeFlags} "$image" ${runtimeArgs} && ready; then
+    --mount "type=bind,source=$source,target=/app,readonly" ${bridgeFlags} ${runtimeFlags} "$image" ${runtimeArgs} && ready; then
     if [ -n "$old" ]; then docker rm "$saved" >/dev/null; fi
     exit 0
   fi

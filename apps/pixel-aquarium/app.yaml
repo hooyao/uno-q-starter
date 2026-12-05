@@ -1,0 +1,6 @@
+name: Pixel Aquarium
+icon: "🐟"
+description: Feed a school of fish on the UNO Q LED matrix from a local web page.
+ports:
+  - 7000
+bricks: []

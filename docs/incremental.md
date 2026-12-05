@@ -15,7 +15,7 @@ The plan hashes file names and contents with SHA-256. It compares each group wit
 
 Put `requirements.txt` under `linux/`. Include the file in the Docker context and install it in the Dockerfile. Do not put it under `linux/python/`. App Lab imports the same file as `python/requirements.txt`.
 
-Keep `linux/python/` and `linux/runtime.json` out of the Docker context. Use pinned dependencies. A Dockerfile with only a digest-pinned `FROM` and no extra build inputs can reuse the exact base image already on the board. Use `runtime.json` for the work directory, entry point, arguments, public environment values, and optional readiness log. Do not put credentials in it.
+Keep `linux/python/` and `linux/runtime.json` out of the Docker context. Use pinned dependencies. A Dockerfile with only a digest-pinned `FROM` and no extra build inputs can reuse the exact base image already on the board. Use `runtime.json` for the work directory, entry point, arguments, public environment values, and optional readiness log. Do not put credentials in it. List public TCP ports in `ports`. Set `arduinoBridge` to `true` only if the app needs the board's Arduino Router socket.
 
 The source mount is `/app`. Launch the Python app from `/app/current`. Set `PYTHONDONTWRITEBYTECODE=1` for the read-only mount. The deploy command checks the new process. On a startup failure, it attempts to restore the previous source and container. It manages only containers named `uno-q-dev-<app-id>`.
 

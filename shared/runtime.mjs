@@ -25,10 +25,10 @@ const string = value => typeof value === 'string' && !value.includes('\0');
 
 function parseRuntime(bytes) {
   const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  if (!object(manifest) || Object.keys(manifest).some(k => !['workdir', 'command', 'env', 'readyLog'].includes(k))) {
-    throw new Error('runtime.json must be an object with only workdir, command, env, and readyLog fields');
+  if (!object(manifest) || Object.keys(manifest).some(k => !['workdir', 'command', 'env', 'readyLog', 'ports', 'arduinoBridge'].includes(k))) {
+    throw new Error('runtime.json contains unsupported fields');
   }
-  const { workdir, command, env = {}, readyLog = '' } = manifest;
+  const { workdir, command, env = {}, readyLog = '', ports = [], arduinoBridge = false } = manifest;
   if (!string(workdir) || !workdir.startsWith('/')) throw new Error('runtime.json workdir must be an absolute Linux path');
   if (!Array.isArray(command) || !command.length || !command.every(arg => string(arg) && arg.length)) {
     throw new Error('runtime.json command must be a nonempty array of nonempty strings');
@@ -40,8 +40,12 @@ function parseRuntime(bytes) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || !string(value)) throw new Error('Invalid runtime.json env name or value');
     flags.push('--env', `${name}=${value}`);
   }
+  if (!Array.isArray(ports) || ports.some(port => !Number.isInteger(port) || port < 1024 || port > 65535) ||
+      new Set(ports).size !== ports.length) throw new Error('runtime.json ports must contain distinct TCP ports from 1024 to 65535');
+  if (typeof arduinoBridge !== 'boolean') throw new Error('runtime.json arduinoBridge must be a boolean');
+  for (const port of ports) flags.push('--publish', `${port}:${port}/tcp`);
   flags.push('--entrypoint', command[0]);
-  return { flags, args: command.slice(1), readyLog };
+  return { flags, args: command.slice(1), readyLog, arduinoBridge };
 }
 
 export async function checkLinuxBuildInputs(linuxDir) {
