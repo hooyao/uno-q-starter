@@ -5,9 +5,6 @@
 
 using namespace aquarium;
 
-static bool lit(const uint32_t (&w)[4], int bit) {
-    return (w[bit / 32] >> (31 - bit % 32)) & 1u;
-}
 
 static void countAndRaster() {
     Tank tank(42);
@@ -16,10 +13,10 @@ static void countAndRaster() {
     assert(!tank.feed(-1, 0) && !tank.feed(13, 0) && !tank.feed(0, -1) && !tank.feed(0, 8));
     for (int n = 15; n >= 0; --n) {
         assert(tank.setCount(n) && tank.count() == n);
-        uint32_t w[4];
+        Frame w;
         tank.frame(w);
         int dots = 0;
-        for (int bit = 0; bit < 128; ++bit) if (lit(w, bit)) { assert(bit < 104); ++dots; }
+        for (auto value : w) if (value) { assert(value == 2); ++dots; }
         assert(dots == n);
     }
     for (int bit = 0; bit < 104; ++bit) {
@@ -29,10 +26,10 @@ static void countAndRaster() {
         assert(!empty.feed(bit % 13, bit / 13));
         bool on = false, off = false;
         for (int tick = 0; tick < 12; ++tick) {
-            uint32_t w[4];
+            Frame w;
             empty.frame(w);
-            for (int b = 0; b < 128; ++b) if (b != bit) assert(!lit(w, b));
-            if (lit(w, bit)) on = true; else off = true;
+            for (int b = 0; b < Rows * Columns; ++b) if (b != bit) assert(!w[b]);
+            if (w[bit]) { assert(w[bit] == 6); on = true; } else off = true;
             empty.tick();
         }
         assert(on && off);
@@ -158,10 +155,10 @@ static void simultaneousFood() {
     Tank display = tank;
     display.setCount(0);
     for (int t = 0; t < 10; ++t) {
-        uint32_t w[4];
+        Frame w;
         display.frame(w);
-        for (Cell p : meals) assert(!lit(w, p.row * Columns + p.col));
-        assert(lit(w, remaining) == ((t + 1) % 10 < 5));
+        for (Cell p : meals) assert(!w[p.row * Columns + p.col]);
+        assert(w[remaining] == ((t + 1) % 5 < 3 ? 6 : 0));
         display.tick();
     }
     for (int t = 0; t < 250 && tank.hasFood(); ++t) tank.tick();
@@ -175,7 +172,48 @@ static void simultaneousFood() {
     assert(eaters == 1);
 }
 
+static void tuning() {
+    Tank tank(42);
+    auto defaults = tank.tuning();
+    assert(defaults.maxSpeedTenths == 50 && defaults.fishBrightness == 2 &&
+           defaults.foodBrightness == 6 && defaults.blinkHz == 4);
+    assert(tank.setTuning({80, 7, 0, 1}));
+    const Tuning invalid[] = {{-1,2,6,4}, {81,2,6,4}, {50,-1,6,4}, {50,8,6,4},
+                              {50,2,-1,4}, {50,2,8,4}, {50,2,6,0}, {50,2,6,9}};
+    for (auto bad : invalid) {
+        assert(!tank.setTuning(bad));
+        auto t = tank.tuning();
+        assert(t.maxSpeedTenths == 80 && t.fishBrightness == 7 && t.foodBrightness == 0 && t.blinkHz == 1);
+    }
+    Cell p = pixel(tank.fish(0).position);
+    Frame frame;
+    tank.frame(frame);
+    assert(frame[p.row * Columns + p.col] == 7);
+    tank.tick();
+    assert(tank.setTuning({1, 0, 7, 8}));
+    tank.tick();
+    for (int i = 0; i < tank.count(); ++i) {
+        Point v = tank.fish(i).velocity;
+        assert(std::hypot(v.x, v.y) <= 0.005001);
+    }
+    assert(tank.setTuning({0, 0, 7, 8}));
+    Point before = tank.fish(0).position;
+    tank.tick();
+    assert(tank.fish(0).position.x == before.x && tank.fish(0).position.y == before.y);
+    tank.frame(frame);
+    for (auto value : frame) assert(!value);
+    tank.setCount(0);
+    assert(tank.feed(3, 2));
+    const int cycle[] = {7, 7, 0, 7, 0};
+    for (int tick = 0; tick < 20; ++tick) {
+        tank.frame(frame);
+        assert(frame[2 * Columns + 3] == cycle[tick % 5]);
+        tank.tick();
+    }
+}
+
 int main() {
+    tuning();
     countAndRaster(); adversarialPaths(); foodChase(); nearestPellet(); simultaneousFood(); denseTank();
     std::puts("Pixel Aquarium motion, feeding, count, and raster checks passed.");
 }

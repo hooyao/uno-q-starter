@@ -5,6 +5,8 @@
 namespace aquarium {
 
 constexpr int Columns = 13, Rows = 8, MaxFish = 15, MaxFood = 4, TickMs = 50;
+using Frame = uint8_t[Rows * Columns];
+struct Tuning { int maxSpeedTenths, fishBrightness, foodBrightness, blinkHz; };
 struct Point { float x, y; };
 struct Cell { int col, row; };
 Cell pixel(Point p);
@@ -28,7 +30,9 @@ public:
     const Fish& fish(int i) const { return fish_[i]; }
     bool feed(int col, int row);
     bool hasFood() const { return foodCount_ != 0; }
-    void frame(uint32_t (&words)[4]) const;
+    bool setTuning(Tuning settings);
+    Tuning tuning() const { return tuning_; }
+    void frame(Frame& pixels) const;
     void tick();
 
 private:
@@ -36,6 +40,7 @@ private:
     float noise();
     void enter(Fish& f, Motion motion);
     void steer(int i, Fish& next);
+    Tuning tuning_{50, 2, 6, 4};
     Fish fish_[MaxFish]{};
     int count_ = 0;
     struct Pellet { Cell cell; uint32_t dropped; };

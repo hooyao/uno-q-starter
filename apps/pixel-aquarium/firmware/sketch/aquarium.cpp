@@ -24,10 +24,6 @@ bool rangesOverlap(T a, T b, T c, T d) {
     if (c > d) { T t = c; c = d; d = t; }
     return a <= d && c <= b;
 }
-void light(uint32_t (&words)[4], Cell p) {
-    int bit = p.row * Columns + p.col;
-    words[bit / 32] |= uint32_t(1) << (31 - bit % 32);
-}
 } // namespace
 
 Cell pixel(Point p) { return {int(p.x + 0.5f), int(p.y + 0.5f)}; }
@@ -76,6 +72,15 @@ bool Tank::setCount(int n) {
         enter(f, random() % 2 ? Motion::Burst : Motion::Coast);
     }
     count_ = n;
+    return true;
+}
+
+bool Tank::setTuning(Tuning settings) {
+    if (settings.maxSpeedTenths < 0 || settings.maxSpeedTenths > 80 ||
+        settings.fishBrightness < 0 || settings.fishBrightness > 7 ||
+        settings.foodBrightness < 0 || settings.foodBrightness > 7 ||
+        settings.blinkHz < 1 || settings.blinkHz > 8) return false;
+    tuning_ = settings;
     return true;
 }
 
@@ -145,7 +150,9 @@ void Tank::steer(int i, Fish& f) {
     f.heading = wrapped(f.heading + clamp(wrapped(target - f.heading) + f.turn, -0.24f, 0.24f));
     float cruise = chase ? 0.22f + fabsf(f.turn) : f.motion == Motion::Scatter ? 0.24f :
                    f.motion == Motion::Burst ? 0.17f : 0.068f;
-    f.speed += (cruise - f.speed) * 0.18f;
+    float cap = tuning_.maxSpeedTenths * TickMs / 10000.0f;
+    cruise = fminf(cap, cruise * tuning_.maxSpeedTenths / 50.0f);
+    f.speed = fminf(cap, f.speed + (cruise - f.speed) * 0.18f);
 }
 
 void Tank::tick() {
@@ -200,11 +207,19 @@ void Tank::tick() {
     }
 }
 
-void Tank::frame(uint32_t (&words)[4]) const {
-    for (auto& word : words) word = 0;
-    for (int i = 0; i < count_; ++i) light(words, pixel(fish_[i].position));
+void Tank::frame(Frame& pixels) const {
+    for (auto& value : pixels) value = 0;
+    for (int i = 0; i < count_; ++i) {
+        Cell p = pixel(fish_[i].position);
+        pixels[p.row * Columns + p.col] = tuning_.fishBrightness;
+    }
     for (int i = 0; i < foodCount_; ++i) {
-        if ((tick_ - food_[i].dropped) % 10 < 5) light(words, food_[i].cell);
+        uint32_t age = tick_ - food_[i].dropped;
+        if ((age % 1000) * TickMs * tuning_.blinkHz % 1000 < 500) {
+            Cell p = food_[i].cell;
+            auto& value = pixels[p.row * Columns + p.col];
+            if (value < tuning_.foodBrightness) value = tuning_.foodBrightness;
+        }
     }
 }
 
