@@ -10,22 +10,13 @@ RUN curl -fsSL --retry 3 https://downloads.arduino.cc/arduino-cli/arduino-cli_1.
     && arduino-cli core install arduino:zephyr@1.1.0 \
     && rm -rf /root/.arduino15/staging
 
+FROM scratch AS firmware-inputs
+COPY . /src/
+
 FROM toolchain AS compile
-COPY . /src
-RUN --network=none set -eu; \
-    arduino-cli compile --fqbn arduino:zephyr:unoq --build-path /build /src/sketch; \
-    variant=arduino_uno_q_stm32u585xx; \
-    core=/root/.arduino15/packages/arduino/hardware/zephyr/1.1.0; \
-    mkdir /artifacts; \
-    cp "/build/sketch.ino.elf-zsk.bin" /artifacts/sketch.elf-zsk.bin; \
-    cp "/build/sketch.ino.elf" /artifacts/sketch.elf; \
-    cp "$core/firmwares/zephyr-$variant.elf" /artifacts/loader.elf; \
-    cp "$core/variants/$variant/flash_sketch.cfg" /artifacts/flash_sketch.cfg; \
-    cd /artifacts; \
-    printf '%s\n' \
-      'ab51400731a80083979143dc764f1039c3d37853629108cbb77f958ee1a76960  loader.elf' \
-      '76cb37d4c6723d7ed56c755c9ccd94d6453d649b50ea62acdc087c2a328a0fe4  flash_sketch.cfg' \
-      | sha256sum -c -
+COPY --from=firmware-inputs /src/ /src/
+COPY --from=firmware-tools /compile.sh /tools/compile.sh
+RUN --network=none sh /tools/compile.sh
 
 FROM scratch AS firmware
 COPY --from=compile /artifacts/ /

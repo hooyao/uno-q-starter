@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.unoq-init=!node shared/init-harness.mjs --session\" unoq-init",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

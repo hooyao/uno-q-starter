@@ -1,10 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rmdir, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLinuxBuildInputs } from './runtime.mjs';
+import { lockSpeed, speedState } from './speed-board.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const linux = ['image.tar'];
@@ -14,7 +15,7 @@ const variants = [full, linux, firmware];
 const deviceModel = `tr -d '\\000' </proc/device-tree/model`;
 export const requireBoard = `test "$(uname -m)" = aarch64 && case "$(${deviceModel})" in 'Arduino UnoQ'|'Arduino UNO Q') true;; *) echo 'Target is not an Arduino UNO Q.' >&2; false;; esac`;
 const usage = `Usage:
-  node shared/uno-q.mjs build <app-id> [firmware|linux]
+  node shared/uno-q.mjs build <app-id> [firmware|linux] [--incremental]
   node shared/uno-q.mjs probe <ssh|adb>
   node shared/uno-q.mjs transfer <ssh|adb> <local-bundle>
   node shared/uno-q.mjs load <ssh|adb> <board-stage>
@@ -46,27 +47,86 @@ async function manifest(bundle, artifacts) {
   }))).join('');
 }
 
-function buildx(context, args) {
+function dockerProcess(context, args) {
   return new Promise((resolve, reject) => {
-    const child = spawn('docker', ['buildx', 'build', '--builder', context, ...args], { cwd: root, stdio: 'inherit' });
+    const child = spawn('docker', ['--context', context, ...args], { cwd: root, stdio: 'inherit' });
     child.once('error', reject);
-    child.once('close', (code, signal) => code === 0 ? resolve() : reject(new Error(`Buildx failed (${code ?? signal}).`)));
+    child.once('close', (code, signal) => code === 0 ? resolve() : reject(new Error(`Docker ${args[0]} failed (${code ?? signal}).`)));
   });
 }
 
-async function build(app, component) {
-  if (component !== undefined && !['linux', 'firmware'].includes(component)) throw new Error('Select firmware or linux.');
-  const artifacts = component === 'linux' ? linux : component === 'firmware' ? firmware : full;
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(app || '')) throw new Error('Invalid app ID.');
-  const appDir = join('apps', app);
-  if (component !== 'linux') await stat(join(root, appDir, 'firmware', 'sketch', 'sketch.ino'));
-  if (component !== 'firmware') await checkLinuxBuildInputs(join(root, appDir, 'linux'));
+function buildx(context, args) {
+  return dockerProcess(context, ['buildx', 'build', '--builder', context, ...args]);
+}
+
+async function waitJobs(jobs) {
+  const failed = (await Promise.allSettled(jobs)).find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+
+const firmwareArgs = ['--platform', 'linux/amd64', '--file', 'shared/firmware/Dockerfile', '--build-context', 'firmware-tools=shared/firmware'];
+
+function imageId(context, tag) {
+  const result = spawnSync('docker', ['--context', context, 'image', 'inspect', '--format', '{{.Id}}', tag], {
+    cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  if (result.error) throw result.error;
+  return result.status === 0 ? result.stdout.trim() : undefined;
+}
+
+function bindMount(path, target, readOnly = false) {
+  const source = resolve(root, path);
+  if (/[,\r\n]/.test(source)) throw new Error('Docker bind paths cannot contain commas or line breaks.');
+  return `type=bind,source=${source},target=${target}${readOnly ? ',readonly' : ''}`;
+}
+
+async function buildSpeedFirmware(context, app, appFirmware, output) {
+  const tools = join(root, 'shared', 'firmware');
+  const recipe = await readFile(join(tools, 'Dockerfile'));
+  const tag = `uno-q/firmware-toolchain:${createHash('sha256').update(recipe).digest('hex').slice(0, 16)}`;
+  const current = imageId(context, tag);
+  const snapshot = `${output}/.firmware-inputs`;
+  try {
+    const jobs = [buildx(context, [...firmwareArgs, '--target', 'firmware-inputs', '--output', `type=local,dest=${snapshot}`, appFirmware])];
+    if (!current) jobs.push(buildx(context, [...firmwareArgs, '--target', 'toolchain', '--load', '--tag', tag, tools]));
+    await waitJobs(jobs);
+    const compiler = current ?? imageId(context, tag);
+    if (!compiler) throw new Error('The firmware toolchain image was not loaded.');
+    const fingerprint = createHash('sha256').update(JSON.stringify([root, app, compiler]));
+    for (const file of ['compile.sh', 'sync-build.py', 'workspace_cache.py']) fingerprint.update(await readFile(join(tools, file)));
+    const key = fingerprint.digest('hex').slice(0, 16);
+    const backup = join(root, '.cache', 'firmware', key);
+    await mkdir(backup, { recursive: true });
+    await mkdir(join(root, output, 'firmware'));
+    await dockerProcess(context, ['run', '--rm', '--platform', 'linux/amd64', '--network', 'none',
+      '--mount', `type=volume,source=uno-q-fw-src-${key},target=/src`,
+      '--mount', `type=volume,source=uno-q-fw-build-${key},target=/build-cache`,
+      '--mount', bindMount(join(snapshot, 'src'), '/input', true), '--mount', bindMount(tools, '/tools', true),
+      '--mount', bindMount(backup, '/host-cache'),
+      '--mount', bindMount(join(output, 'firmware'), '/artifacts'), '--entrypoint', 'python3', compiler, '-B', '/tools/sync-build.py']);
+  } finally {
+    await rm(join(root, snapshot), { recursive: true, force: true });
+  }
+}
+
+export function localDockerContext() {
   const context = run('docker', ['context', 'show'], true);
   const host = process.env.DOCKER_HOST || run('docker', ['context', 'inspect', context, '--format', '{{.Endpoints.docker.Host}}'], true);
   if (!/^(?:unix:\/\/|npipe:\/\/)/.test(host)) throw new Error('Select a local Docker context.');
   if (!['linux/x86_64', 'linux/amd64'].includes(run('docker', ['info', '--format', '{{.OSType}}/{{.Architecture}}'], true))) {
     throw new Error('Use an x86-64 engine in Linux container mode.');
   }
+  return context;
+}
+
+async function build(app, component, incremental) {
+  if (component !== undefined && !['linux', 'firmware'].includes(component)) throw new Error('Select firmware or linux.');
+  const artifacts = component === 'linux' ? linux : component === 'firmware' ? firmware : full;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(app || '')) throw new Error('Invalid app ID.');
+  const appDir = join('apps', app);
+  if (component !== 'linux') await stat(join(root, appDir, 'firmware', 'sketch', 'sketch.ino'));
+  if (component !== 'firmware') await checkLinuxBuildInputs(join(root, appDir, 'linux'));
+  const context = localDockerContext();
   const parent = join(root, 'out', app);
   await mkdir(parent, { recursive: true });
   const bundle = await mkdtemp(join(parent, 'release-'));
@@ -74,12 +134,14 @@ async function build(app, component) {
   const image = `uno-q/${app}:${output.split('/').at(-1).toLowerCase()}`;
 
   const jobs = [];
-  if (component !== 'linux') jobs.push(buildx(context, ['--platform', 'linux/amd64', '--file', 'shared/firmware/Dockerfile',
-    '--output', `type=local,dest=${output}/firmware`, join(appDir, 'firmware')]));
+  if (component !== 'linux') {
+    const appFirmware = join(appDir, 'firmware');
+    jobs.push(incremental ? buildSpeedFirmware(context, app, appFirmware, output) :
+      buildx(context, [...firmwareArgs, '--output', `type=local,dest=${output}/firmware`, appFirmware]));
+  }
   if (component !== 'firmware') jobs.push(buildx(context, ['--platform', 'linux/arm64', '--tag', image,
     '--output', `type=docker,dest=${output}/image.tar`, join(appDir, 'linux')]));
-  const failed = (await Promise.allSettled(jobs)).find((result) => result.status === 'rejected');
-  if (failed) throw failed.reason;
+  await waitJobs(jobs);
   if (component !== 'linux') {
     for (const name of await readdir(join(bundle, 'firmware'))) await rename(join(bundle, 'firmware', name), join(bundle, name));
     await rmdir(join(bundle, 'firmware'));
@@ -101,7 +163,7 @@ export async function transport(kind) {
   }
 
   if (kind === 'ssh') {
-    const { host, user, port = 22 } = config?.ssh ?? {};
+    const { host, user, port = 22, configFile } = config?.ssh ?? {};
     if (typeof host !== 'string' || host === 'uno-q.example.invalid' || !/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(host)
       || typeof user !== 'string' || !/^[a-z_][a-z0-9_-]*$/.test(user)
       || !Number.isInteger(port) || port < 1 || port > 65535) {
@@ -109,6 +171,12 @@ export async function transport(kind) {
     }
     const address = `${user}@${host}`;
     const options = ['-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=10'];
+    if (configFile !== undefined) {
+      if (typeof configFile !== 'string' || !configFile || /[\0\r\n]/.test(configFile)) throw new Error('Set ssh.configFile to a local OpenSSH config file.');
+      const path = resolve(root, configFile);
+      if (!(await lstat(path)).isFile()) throw new Error('ssh.configFile must be a regular file.');
+      options.push('-F', path);
+    }
     return {
       shell: (command, capture) => run('ssh', [...options, '-p', String(port), address, command], capture),
       pushFiles(files, directory) {
@@ -169,9 +237,27 @@ async function transfer(board, path) {
   console.log(`Board stage: ${id}`);
 }
 
+export function flashPrepared(board, stageId, speed) {
+  const stage = stagePath(stageId);
+  board.shell(requireBoard);
+  if (appLabIsRunning(board)) throw new Error('Stop the active App Lab app before direct flashing.');
+  const recordOwner = speed ? `printf '%s\\n' '${speed.app}' > "${speedState}/speed-mcu"` : `rm -f -- "${speedState}/speed-mcu"`;
+  const receipt = speed ? `; tmp=$(mktemp "${speedState}/.firmware.XXXXXX"); ` +
+    `printf '%s\\n' '${speed.receipt}' >"$tmp"; mv -Tf -- "$tmp" "${speedState}/firmware"` : '';
+  return board.shell(lockSpeed(`set -eu; ${verifyStage(stage, [firmware, full])} || exit 1; cd /opt/openocd; ` +
+    `rm -f -- "${speedState}/firmware"; ${recordOwner}; ` +
+    `./bin/openocd -d2 -s /opt/openocd -s /opt/openocd/share/openocd/scripts -f /opt/openocd/openocd_gpiod.cfg ` +
+    `-c 'set filename ${stage}/loader.elf' -c 'set filename0 ${stage}/loader.elf' -c 'set filename1 ${stage}/sketch.elf-zsk.bin' ` +
+    `-f ${stage}/flash_sketch.cfg${receipt}`, speed));
+}
+
 async function main([action, ...args]) {
   if (action === '--help' && args.length === 0) return console.log(usage);
-  if (action === 'build' && [1, 2].includes(args.length)) return build(...args);
+  if (action === 'build') {
+    const incremental = args.at(-1) === '--incremental';
+    if (incremental) args.pop();
+    if ([1, 2].includes(args.length)) return build(args[0], args[1], incremental);
+  }
   if (action === 'probe' && args.length === 1) {
     return (await transport(args[0])).shell(`${requireBoard} && uname -m && id && cat /etc/os-release && ${deviceModel} && echo`);
   }
@@ -183,14 +269,7 @@ async function main([action, ...args]) {
     return (await transport(args[0])).shell(`${verifyStage(stage, [linux, full])} && docker load -i image.tar`);
   }
   if (action === 'flash' && args.length === 3 && args[2] === '--confirm-flash') {
-    const stage = stagePath(args[1]);
-    const board = await transport(args[0]);
-    board.shell(requireBoard);
-    if (appLabIsRunning(board)) throw new Error('Stop the active App Lab app before direct flashing.');
-    return board.shell(`${verifyStage(stage, [firmware, full])} && cd /opt/openocd && rm -f "$HOME/.local/share/uno-q/dev/firmware" && ` +
-      `./bin/openocd -d2 -s /opt/openocd -s /opt/openocd/share/openocd/scripts -f /opt/openocd/openocd_gpiod.cfg ` +
-      `-c 'set filename ${stage}/loader.elf' -c 'set filename0 ${stage}/loader.elf' -c 'set filename1 ${stage}/sketch.elf-zsk.bin' ` +
-      `-f ${stage}/flash_sketch.cfg`);
+    return flashPrepared(await transport(args[0]), args[1]);
   }
   throw new Error(usage);
 }

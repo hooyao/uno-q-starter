@@ -1,10 +1,8 @@
 # Shared tools
 
-`uno-q.mjs` runs the local x86 workflow. Run `node shared/uno-q.mjs --help` to list the commands. A full build starts both build jobs in parallel. Select `firmware` or `linux` to build one component.
+`app-lab.mjs` builds and installs native App Lab releases. It also imports and syncs editable source. See the [local x86 skill](../.agents/skills/uno-q-local/SKILL.md) or [on-board skill](../.agents/skills/uno-q-app-lab/SKILL.md).
 
-`dev.mjs` plans and applies incremental updates. See the [local x86 skill](../.agents/skills/uno-q-local/SKILL.md).
-
-`app-lab.mjs` imports and syncs native App Lab source. See the [App Lab skill](../.agents/skills/uno-q-app-lab/SKILL.md).
+`uno-q.mjs` builds and transfers direct bundles. `dev.mjs` plans, deploys, and stops [speed-mode apps](../.agents/skills/uno-q-speed/SKILL.md).
 
 `firmware/Dockerfile` installs the pinned Arduino toolchain in a Linux x86-64 image. It compiles an app's `firmware/sketch/` and exports the upload files. Do not install board credentials or board clients in this image.
 

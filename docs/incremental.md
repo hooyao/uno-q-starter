@@ -1,6 +1,6 @@
-# Direct deployment contracts
+# Speed mode contracts
 
-Use the [local x86 skill](../.agents/skills/uno-q-local/SKILL.md) for commands. Install `tar` on the host for Python uploads.
+Use the [speed mode skill](../.agents/skills/uno-q-speed/SKILL.md) during development and for user checks. Install `tar` on the host for Python source uploads. Use the [App Lab handoff](../.agents/skills/uno-q-local/SKILL.md) for delivery.
 
 The plan hashes file names and contents with SHA-256. It compares each group with its own board state.
 
@@ -19,8 +19,16 @@ Keep `linux/python/` and `linux/runtime.json` out of the Docker context. Use pin
 
 The source mount is `/app`. Launch the Python app from `/app/current`. Set `PYTHONDONTWRITEBYTECODE=1` for the read-only mount. The deploy command checks the new process. On a startup failure, it attempts to restore the previous source and container. It manages only containers named `uno-q-dev-<app-id>`.
 
+## Local firmware workspace
+
+Speed mode keeps `/src/sketch` and `/build-cache/build` in named volumes on the local x86 Docker engine. They are not on the UNO Q. Run `docker volume ls --filter name=uno-q-fw-` to find the volumes. Use `docker volume inspect <volume>` to see the path inside the engine. Docker Desktop stores these volumes in its Linux backend.
+
+The builder uses the Linux volumes for compilation and saves a checked snapshot to `.cache/firmware/` in the checkout. Git ignores this directory. If the Docker volumes are missing, the builder restores the snapshot for the same checkout and toolchain. If the snapshot is missing or invalid, it builds from scratch.
+
+The builder syncs the filtered firmware inputs without rewriting unchanged files. Deleted inputs, profile changes, or a failed compile clear the build cache. Clean and incremental builds use the same compiler command and output checks.
+
 ## Firmware ownership
 
-There is one MCU per board. Do not deploy to the same board in parallel. If the firmware receipt is missing or invalid, a default deployment skips the MCU. Use an explicit `firmware` deployment with flash approval to create a receipt.
+There is one MCU per board. Use the same board account for deployment and Stop. Do not run App Lab and speed mode on the same board at the same time. The MCU receipt records only firmware flashed by speed mode.
 
-After an external flash, including an App Lab run, remove `~/.local/share/uno-q/dev/firmware` on the board. A receipt cannot detect an external MCU write.
+Stop cancels pending speed activations and blocks new ones until the operator approves arming speed mode. It stops the selected app's labeled container. It halts the MCU only when the app owns it. Stop clears the flash receipt after a successful halt. To begin a later speed session, select `firmware` explicitly if the plan shows no verified receipt. Stop does not erase the sketch or protect against a power cycle.

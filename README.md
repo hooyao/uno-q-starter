@@ -1,16 +1,21 @@
-# Arduino UNO Q development repository
+# UNO Q Starter
 
-Build Arduino firmware and a Linux container on a local x86-64 computer. Transfer both artifacts to an UNO Q over Wi-Fi with SSH or over USB with ADB.
+**Fast UNO Q development for coding agents. Native Arduino App Lab delivery.**
 
-Use the [local x86 skill](.agents/skills/uno-q-local/SKILL.md) for fast builds and direct deployment. Use the [App Lab skill](.agents/skills/uno-q-app-lab/SKILL.md) to import and build the same source in Arduino App Lab. [Running Man](apps/running-man/README.md) is the default smoke app for both paths.
+Use local x86-64 builds and direct deployment to test a sketch or Python change on the board. When the app is ready, hand over an Arduino App Lab project with native **Run** and **Stop**.
 
-| Path | Purpose |
-| --- | --- |
-| [`AGENTS.md`](AGENTS.md) | Permanent project rules and entry points. |
-| [`apps/`](apps/README.md) | Independent apps. |
-| [`shared/`](shared/README.md) | Build and transfer tools for all apps. |
-| [`config/`](config/README.md) | Template and instructions for ignored board settings in `.local/board.json`. |
-| [`docs/`](docs/README.md) | Technical facts, sources, and workflow design. |
-| [`vendor/uno-qclaw/`](vendor/uno-qclaw/README.md) | Pinned copies of community skills. |
+Open the repository in your coding agent and start with [AGENTS.md](AGENTS.md).
 
-The repository does not require web search or an MCP server. A cold build needs access to the base images and package sources. A transfer needs only the selected connection to the board.
+## Develop and test
+
+[Running Man](apps/running-man/README.md) is the smoke app. The STM32 animates the LED matrix while Python runs on Linux. In [speed mode](.agents/skills/uno-q-speed/SKILL.md), a Python-only update uploads source and restarts the container without sending another image or reflashing the MCU. Use speed mode for visual checks too.
+
+Set up [USB ADB or Wi-Fi SSH](config/README.md). To stop the smoke app during a check, run:
+
+```sh
+node shared/dev.mjs stop running-man adb
+```
+
+## Deliver in App Lab
+
+Follow [App Lab handoff](.agents/skills/uno-q-local/SKILL.md) when development is complete. It builds an official `.ard` release on x86-64 and installs it in **My Apps**. App Lab owns the final runtime and its controls. The same source also supports [editing and building entirely on the board](.agents/skills/uno-q-app-lab/SKILL.md).

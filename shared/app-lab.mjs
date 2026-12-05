@@ -1,17 +1,20 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildAppLabRelease, checksum } from './app-lab-build.mjs';
+import { speedState } from './speed-board.mjs';
 import { requireBoard, transport } from './uno-q.mjs';
 
 const apps = fileURLToPath(new URL('../apps/', import.meta.url));
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const usage = `Usage:
+  node shared/app-lab.mjs build <local-app-id>
   node shared/app-lab.mjs import <local-app-id> <adb|ssh> <new-app-slug>
-  node shared/app-lab.mjs sync <local-app-id> <adb|ssh> <app-slug> <python|sketch>`;
+  node shared/app-lab.mjs sync <local-app-id> <adb|ssh> <app-slug> <python|sketch>
+  node shared/app-lab.mjs install <adb|ssh> <release.ard> --confirm-install`;
 const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 const excluded = /^(?:\.|__pycache__$|build$|dist$|out$|target$|node_modules$|venv$|id_(?:rsa|ed25519)|board\.json$)|(?:secret|credential|password)|\.(?:pem|key|p12|pfx|py[co]|elf|hex|bin|o|a|so|zip|tar|gz)$/i;
 
@@ -43,7 +46,7 @@ async function copySource(src, dest, entry) {
   } else throw new Error(`Not a regular source file: ${src}`);
 }
 
-async function packageApp(app, temp, name, component) {
+async function stageApp(app, temp, name, component) {
   await directory(apps);
   const src = join(apps, app);
   await directory(src);
@@ -75,8 +78,7 @@ async function packageApp(app, temp, name, component) {
     await tree('firmware/sketch', 'sketch', 'sketch.yaml');
   }
   if (!component) await file('LICENSE', 'LICENSE', true);
-  execFileSync('tar', ['-cf', 'source.tar', name], { cwd: temp, stdio: 'inherit' });
-  return join(temp, 'source.tar');
+  return dest;
 }
 
 function requireNewName(board, name) {
@@ -120,16 +122,52 @@ if [ -e "$work/previous" ]; then printf 'Previous source: %s\\n' "$work/previous
 printf 'Updated App Lab %s source.\\n' "$component"`);
 }
 
+async function installRelease(via, file) {
+  const local = resolve(file);
+  const name = basename(local);
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.ard$/.test(name) || !(await lstat(local)).isFile()) {
+    throw new Error('Select a regular Arduino App Lab .ard file.');
+  }
+  const digest = await checksum(local);
+  const board = await transport(via);
+  board.shell(`set -eu; ${requireBoard} || exit 1; speed=$(docker ps -q --filter label=io.uno-q.dev-app); ` +
+    `if [ -n "$speed" ] || [ -s "${speedState}/speed-mcu" ]; then ` +
+    `echo 'Stop speed mode before the App Lab handoff.' >&2; exit 1; fi`);
+  const stage = board.shell(`${requireBoard} && mktemp -d /tmp/uno-q.XXXXXX`, true);
+  if (!/^\/tmp\/uno-q\.[A-Za-z0-9]{6}$/.test(stage)) throw new Error('Invalid board staging directory.');
+  try {
+    board.pushFiles([local], stage);
+    const result = JSON.parse(board.shell(`cd ${stage} && test "$(stat -c %u:%a .)" = "$(id -u):700" && ` +
+      `printf '%s\\n' '${digest}  ${name}' | sha256sum -c --status - && arduino-app-cli app install --format json --yes ${stage}/${name}`, true));
+    if (typeof result.app_id !== 'string' || !result.app_id) throw new Error('App Lab did not return the installed app ID.');
+    board.shell(`arduino-app-cli app details --format json ${quote(result.app_id)}`);
+  } finally {
+    board.shell(`${requireBoard} && rm -rf -- ${stage}`);
+  }
+}
+
 async function main(args) {
   const [action, app, kind, name, component] = args;
   if (action === '--help' && args.length === 1) return console.log(usage);
+  if (action === 'build' && args.length === 2 && slug.test(app)) {
+    const temp = await mkdtemp(join(tmpdir(), 'uno-q-release-'));
+    try {
+      const source = await stageApp(app, temp, app);
+      return await buildAppLabRelease(app, source, !!await info(join(source, 'sketch'), true));
+    } finally {
+      await rm(temp, { recursive: true, force: true });
+    }
+  }
+  if (action === 'install' && args.length === 4 && ['adb', 'ssh'].includes(app) && name === '--confirm-install') return installRelease(app, kind);
   const importApp = action === 'import' && args.length === 4;
   const updateApp = action === 'sync' && args.length === 5 && ['python', 'sketch'].includes(component);
   if ((!importApp && !updateApp) || !slug.test(app) || !slug.test(name) || !['adb', 'ssh'].includes(kind)) throw new Error(usage);
   const temp = await mkdtemp(join(tmpdir(), 'uno-q-import-'));
   try {
-    const archive = await packageApp(app, temp, name, component);
-    const digest = createHash('sha256').update(await readFile(archive)).digest('hex');
+    await stageApp(app, temp, name, component);
+    execFileSync('tar', ['-cf', 'source.tar', name], { cwd: temp, stdio: 'inherit' });
+    const archive = join(temp, 'source.tar');
+    const digest = await checksum(archive);
     const board = await transport(kind);
     board.shell(requireBoard);
     if (importApp) requireNewName(board, name);

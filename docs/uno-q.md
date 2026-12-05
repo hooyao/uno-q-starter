@@ -11,7 +11,7 @@ The MCU and MPU use different voltage domains. The MCU header I/O uses 3.3 V log
 
 ## Host build
 
-The firmware builder uses Arduino CLI `1.6.0` and Arduino Zephyr core `1.1.0`. The package index lists the core, cross-compiler, and tool archive hashes. The project pins the CLI archive hash and the Debian base image digests.
+The firmware builder uses Arduino CLI `1.6.0` and Arduino Zephyr core `1.1.0`. In speed mode, `arduino-cli compile --jobs 0` uses the CPU cores available to the build container. The package index lists the core, cross-compiler, and tool archive hashes. The project pins the CLI archive hash and the Debian base image digests.
 
 The default `unoq` settings in core `1.1.0` use a dynamic sketch and wait for Linux. The board variant is `arduino_uno_q_stm32u585xx`. The flash recipe uses two inputs in order:
 

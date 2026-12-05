@@ -1,6 +1,6 @@
 # Use one app source in two build modes
 
-Use the [App Lab skill](../.agents/skills/uno-q-app-lab/SKILL.md) to import, inspect, or build an editable app in App Lab. Use the [local x86 skill](../.agents/skills/uno-q-local/SKILL.md) to build and deploy directly.
+Use the [local x86 handoff](../.agents/skills/uno-q-local/SKILL.md) for delivery. It builds a release on the host and installs it in App Lab. Use the [on-board App Lab skill](../.agents/skills/uno-q-app-lab/SKILL.md) when the user selects an editable app built on the UNO Q.
 
 | File in the repository | File in the Arduino App |
 | --- | --- |
@@ -18,11 +18,11 @@ Use a new App Lab ID for import. The board stores the result in its configured a
 
 The native App Lab workflow reads `app.yaml`, the Arduino sketch profile, and `python/requirements.txt`. It uses its own Python environment and runtime image. Keep the sketch core and library pins consistent with the local toolchain. Keep Python dependency versions consistent between the native requirements and the host image build.
 
-The host x86 workflow builds the Arduino sketch and a Linux Docker image in parallel when both need an update. Direct deployment does not register its container in App Lab. Use native Run or Stop for App Lab control. Stop the direct container before switching to App Lab. Direct deployment refuses activation while App Lab has a running app.
+The local builder uses the official AMD64 Arduino App CLI to cross-compile the sketch and an Arm64 runner to prepare Python. It packages both in an official `.ard` archive. `arduino-app-cli app install` registers it in App Lab. App Lab owns **Run** and **Stop**. Installed releases are read-only. Make changes in the repository and build a new release. To edit in App Lab instead, import the source as an editable app.
 
-An Arduino release is an official `.ard` archive made by `arduino-app-cli app build`. A Docker `image.tar` and raw flash inputs are not an Arduino release. Do not copy the direct deployment artifacts into the App Lab cache. The source import supports a native build. It does not make App Lab reuse the direct deployment outputs.
+A Docker `image.tar` and raw flash inputs are not an Arduino release. Do not copy direct-deployment artifacts into the App Lab cache. Stop the speed app with `node shared/dev.mjs stop <app-id> <transport>` before selecting **Run** in App Lab.
 
-Use only one workflow to control the MCU at a time. A direct firmware receipt does not track App Lab writes. After an App Lab run flashes the MCU, remove the direct development receipt on the board before the next direct deployment. See the [incremental workflow](incremental.md).
+Use only one workflow to control the MCU at a time. The speed Stop command clears its recorded MCU ownership before the handoff. See the [speed mode contracts](incremental.md).
 
 ## Sources
 
