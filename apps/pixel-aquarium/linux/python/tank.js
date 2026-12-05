@@ -43,8 +43,18 @@ tank.addEventListener('click', event => {
     const box = tank.getBoundingClientRect();
     point(Math.floor(13 * (event.clientX - box.left) / box.width), Math.floor(8 * (event.clientY - box.top) / box.height));
   }
-  const location = `column ${col}, row ${row}`;
-  command('/api/feed', {col, row}, () => `Food dropped at ${location}.`);
+  const cell = {col, row};
+  command('/api/feed', cell, () => {
+    const drop = document.createElement('span');
+    drop.className = 'food-drop';
+    drop.setAttribute('aria-hidden', 'true');
+    drop.style.left = `${100 * (cell.col + .5) / 13}%`;
+    drop.style.top = `${100 * (cell.row + .5) / 8}%`;
+    drop.style.setProperty('--sink', cell.row === 7 ? '3cqw' : '9cqw');
+    drop.addEventListener('animationend', () => drop.remove(), {once: true});
+    tank.append(drop);
+    return `Food dropped at column ${cell.col}, row ${cell.row}.`;
+  });
 });
 document.querySelector('form').addEventListener('submit', event => {
   event.preventDefault();
