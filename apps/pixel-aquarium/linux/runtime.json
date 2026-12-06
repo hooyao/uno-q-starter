@@ -1,0 +1,12 @@
+{
+  "workdir": "/app/current",
+  "command": ["python", "/app/current/main.py"],
+  "env": {
+    "BOARD_NAME": "unoq",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONUNBUFFERED": "1"
+  },
+  "ports": [7000],
+  "arduinoBridge": true,
+  "readyLog": "Pixel Aquarium listening on port 7000"
+}

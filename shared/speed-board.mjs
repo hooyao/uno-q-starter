@@ -9,21 +9,24 @@ function generation(app) {
   return `"${speedState}/${app}/stop-generation"`;
 }
 
-function readGeneration(app) {
+export function readGeneration(app) {
   const file = generation(app);
   return `if [ -e ${file} ] || [ -L ${file} ]; then test -f ${file} && test ! -L ${file} && cat ${file}; else printf '0\\n'; fi`;
 }
 
-function checkedToken(token) {
+export function checkedToken(token) {
   if (typeof token !== 'string' || !/^(?:0|armed [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.test(token)) {
     throw new Error('Speed mode is stopped or its state is invalid. Get approval before using arm.');
   }
   return token;
 }
 
-export function speedToken(board, app) {
-  return checkedToken(board.shell(readGeneration(app), true));
-}
+export const appLabState = `status=$(timeout -k 2 5 arduino-app-cli app ps --format json) && printf '%s' "$status" | python3 -c '
+import json, sys
+apps = json.load(sys.stdin)["apps"]
+if apps is not None and not isinstance(apps, list): sys.exit(1)
+sys.stdout.write("busy" if apps else "idle")'`;
+export const requireIdle = `test "$(${appLabState})" = idle || { echo 'App Lab is active or its state is unknown.' >&2; exit 1; }`;
 
 export function lockSpeed(command, { app, token } = {}) {
   let script = command;
@@ -41,17 +44,16 @@ function writeGeneration(app, phase) {
     `printf '%s\\n' '${phase} ${randomUUID()}' >"$tmp" && mv -Tf -- "$tmp" ${file}`;
 }
 
-export function armSpeed(board, app) {
-  return board.shell(lockSpeed(`${writeGeneration(app, 'armed')} && echo 'Speed mode armed. No app started.'`));
+export function armSpeed(app) {
+  return lockSpeed(`${requireIdle}\n${writeGeneration(app, 'armed')} && echo 'Speed mode armed. No app started.'`);
 }
 
-export function stopSpeed(board, app) {
+export function stopSpeed(app) {
   const invalidate = writeGeneration(app, 'stopped');
   const stop = `result=0
 owner="${speedState}/speed-mcu"
 if [ -f "$owner" ] && [ ! -L "$owner" ] && [ "$(cat "$owner")" = '${app}' ]; then
-  if ! status=$(timeout -k 2 5 arduino-app-cli app ps --format json) ||
-     ! printf '%s' "$status" | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["apps"] not in (None, []))'; then
+  if [ "$(${appLabState})" != idle ]; then
     echo 'STM32 left untouched: App Lab is active or its state is unknown.' >&2
     result=1
   elif timeout -k 2 12 /opt/openocd/bin/openocd -s /opt/openocd -s /opt/openocd/share/openocd/scripts -f /opt/openocd/openocd_gpiod.cfg -c 'reset_config srst_only srst_nogate srst_push_pull connect_assert_srst' -c init -c 'reset halt' -c shutdown; then
@@ -73,5 +75,5 @@ else
   result=1
 fi
 exit "$result"`;
-  return board.shell(`${installState} && ${invalidate} && ${lockSpeed(`${invalidate} || exit 1\n${stop}`)}`);
+  return `${installState} && ${invalidate} && ${lockSpeed(`${invalidate} || exit 1\n${stop}`)}`;
 }
