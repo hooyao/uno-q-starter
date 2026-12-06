@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { constants } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildAppLabRelease, checksum } from './app-lab-build.mjs';
+import { existingRelease, releaseApp } from './app-lab-catalog.mjs';
 import { speedState } from './speed-board.mjs';
 import { requireBoard, transport } from './uno-q.mjs';
 
@@ -125,14 +126,20 @@ printf 'Updated App Lab %s source.\\n' "$component"`);
 async function installRelease(via, file) {
   const local = resolve(file);
   const name = basename(local);
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.ard$/.test(name) || !(await lstat(local)).isFile()) {
-    throw new Error('Select a regular Arduino App Lab .ard file.');
+  const release = basename(local, '.ard');
+  const app = releaseApp(release);
+  if (local !== resolve(apps, '..', 'out', app, 'app-lab', `${release}.ard`) || !(await lstat(local)).isFile()) {
+    throw new Error('Select the release from the harness build output directory.');
   }
   const digest = await checksum(local);
+  if ((await readFile(`${local}.sha256`, 'utf8')).trim() !== digest) throw new Error('Release checksum does not match the build receipt.');
   const board = await transport(via);
   board.shell(`set -eu; ${requireBoard} || exit 1; speed=$(docker ps -q --filter label=io.uno-q.dev-app); ` +
     `if [ -n "$speed" ] || [ -s "${speedState}/speed-mcu" ]; then ` +
     `echo 'Stop speed mode before the App Lab handoff.' >&2; exit 1; fi`);
+  const catalog = JSON.parse(board.shell('arduino-app-cli app list --format json', true));
+  const existing = existingRelease(catalog, release);
+  if (existing) return board.shell(`arduino-app-cli app details --format json ${quote(existing)}`);
   const stage = board.shell(`${requireBoard} && mktemp -d /tmp/uno-q.XXXXXX`, true);
   if (!/^\/tmp\/uno-q\.[A-Za-z0-9]{6}$/.test(stage)) throw new Error('Invalid board staging directory.');
   try {
