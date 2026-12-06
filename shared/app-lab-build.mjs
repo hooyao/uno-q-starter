@@ -66,6 +66,13 @@ function bind(source, target, readOnly = false) {
   return `type=bind,source=${source},target=${target}${readOnly ? ',readonly' : ''}`;
 }
 
+export function requireAppStartMode(firmware) {
+  if (firmware?.uploadProperties?.['build.boot_mode'] !== 'app' ||
+      !firmware?.fqbn?.split(':').at(-1)?.split(',').includes('wait_linux_boot=app')) {
+    throw new Error('App Lab firmware must use Wait for App so Stop does not restart the sketch.');
+  }
+}
+
 export async function buildAppLabRelease(app, source, hasSketch) {
   const builderHash = await hashDirectory(builderDir);
   const key = createHash('sha256').update(JSON.stringify([await hashDirectory(source), builderHash, runnerDigest])).digest('hex');
@@ -105,6 +112,11 @@ export async function buildAppLabRelease(app, source, hasSketch) {
     const top = name.slice(0, -4);
     if (!entries.includes(`${top}/release.yaml`) || !entries.includes(`${top}/src/python/main.py`) ||
         (hasSketch && !entries.includes(`${top}/prebuild/sketch.fw`))) throw new Error('The Arduino App Lab release is incomplete.');
+    if (hasSketch) {
+      const sketch = execFileSync('tar', ['-xOf', name, `${top}/prebuild/sketch.fw`], { cwd: work, maxBuffer: 16 * 1024 * 1024 });
+      const firmware = execFileSync('tar', ['-xOjf', '-', 'sketch.fw/firmware.json'], { input: sketch, encoding: 'utf8' });
+      requireAppStartMode(JSON.parse(firmware));
+    }
     const digest = await checksum(built);
     await rename(built, archive);
     await writeFile(receipt, `${digest}\n`);
